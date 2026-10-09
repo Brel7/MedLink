@@ -66,9 +66,10 @@ function PlageDialog({
                         {plage ? 'Modifier la plage' : 'Nouvelle plage'}
                     </DialogTitle>
                     <DialogDescription>
-                        La plage se répète chaque semaine. Elle ne peut pas
-                        chevaucher une autre de vos plages, même dans une autre
-                        clinique.
+                        La plage se répète chaque semaine. Elle ne peut ni
+                        chevaucher une autre de vos plages, ni être trop proche
+                        d’une plage dans une autre clinique : prévoyez le temps
+                        de trajet.
                     </DialogDescription>
                 </DialogHeader>
                 <Form

@@ -430,12 +430,17 @@ def proof_schedule_constraints() -> None:
     lines.append(psql(f"BEGIN; {benali_tunis} DELETE FROM clinique_praticien cp USING praticiens p, users u, cliniques c "
                       "WHERE cp.praticien_id = p.id AND p.user_id = u.id AND u.email = 'dr.benali@demo.medlink.tn' "
                       "AND cp.clinique_id = c.id AND c.nom = 'Tunis'; ROLLBACK;"))
+    section(lines, "5. Dr Ben Ali : mardi 08:00–12:00 à Tunis, puis mardi 12:30–13:30 à Sfax (aucun temps de trajet)")
+    benali_sfax = plage.format(debut=750, fin=810, email="dr.benali@demo.medlink.tn", clinique="Sfax")
+    lines.append(psql(f"BEGIN; {benali_tunis} {benali_sfax} ROLLBACK;"))
     section(lines, "Lecture")
     lines += ["Les règles tiennent même si le code PHP est contourné (injection, script, bug) :",
               "- EXCLUDE USING gist : aucun praticien n'a deux plages qui se chevauchent, même dans deux cliniques (RG-05) ;",
               "- clé étrangère composite : une plage n'est ouverte que dans une clinique de rattachement ;",
               "- CHECK : plages entre 07:00 et 21:00, par pas de 5 minutes ;",
-              "- RESTRICT : un rattachement encore utilisé ne peut pas être supprimé."]
+              "- RESTRICT : un rattachement encore utilisé ne peut pas être supprimé ;",
+              "- trajet : jamais moins d'1 h entre deux cliniques le même jour (l'application exige en plus le temps réel de la paire,",
+              "  par exemple 3 h 30 entre Tunis et Sfax, réglé par l'administratif)."]
     save("11-contraintes-agenda", "RG-05 · PRA-03 · A04", "Non-chevauchement et rattachement garantis par PostgreSQL", lines)
 
 

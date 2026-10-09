@@ -254,5 +254,9 @@ if (SET === 'disponibilites') {
         await p.shot('disponibilites-nouvelle-plage.png');
         await p.press('Ajouter la plage');
         await p.shot('disponibilites-chevauchement-refuse.png');
+        await p.fill('#debut', '12:30');
+        await p.fill('#fin', '13:30');
+        await p.press('Ajouter la plage');
+        await p.shot('disponibilites-trajet-refuse.png');
     });
 }
