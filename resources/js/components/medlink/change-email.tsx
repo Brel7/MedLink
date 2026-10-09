@@ -18,7 +18,7 @@ export default function ChangeEmail({
             <Heading
                 variant="small"
                 title="Adresse email"
-                description="Adresse actuelle : un lien de confirmation sera envoyé à la nouvelle adresse"
+                description="Le changement ne prend effet qu’après confirmation depuis la nouvelle adresse"
             />
 
             <p className="text-sm">

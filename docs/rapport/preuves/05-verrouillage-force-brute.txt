@@ -11,20 +11,20 @@ Tentative 6 (BON mot de passe)        → « Trop de tentatives. Réessayez dans
 
                 email                | failed_login_attempts |      locked_until      
 -------------------------------------+-----------------------+------------------------
- preuve.verrouillage@demo.medlink.tn |                     0 | 2026-10-09 18:24:52+00
+ preuve.verrouillage@demo.medlink.tn |                     0 | 2026-10-09 19:34:24+00
 (1 row)
 
 ### Journal d'audit correspondant
 
   heure   |      action       | result |     ip     |           context            
 ----------+-------------------+--------+------------+------------------------------
- 18:09:52 | auth.locked       | denied | 172.20.0.1 | {"minutes": 15}
- 18:09:52 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
- 18:09:50 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
- 18:09:49 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
- 18:09:48 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
- 18:09:46 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
- 18:03:28 | auth.locked       | denied | 172.20.0.1 | {"minutes": 15}
+ 19:19:25 | auth.locked       | denied | 172.20.0.1 | {"minutes": 15}
+ 19:19:24 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
+ 19:19:23 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
+ 19:19:21 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
+ 19:19:19 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
+ 19:19:17 | auth.login_failed | failed | 172.20.0.1 | {"reason": "wrong_password"}
+ 19:01:53 | auth.locked       | denied | 172.20.0.1 | {"minutes": 15}
 (7 rows)
 
 ### Lecture

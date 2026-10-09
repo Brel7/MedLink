@@ -54,6 +54,13 @@ it('sends /dashboard to the role home', function (Role $role) {
     $this->actingAs(userWithRole($role))->get(route('dashboard'))->assertRedirect(route($role->homeRoute()));
 })->with('roles');
 
+it('greets the user by full name, titles included', function () {
+    $user = userWithRole(Role::Praticien, ['name' => 'Dr Mehdi Ben Ali']);
+
+    $this->actingAs($user)->get('/praticien')
+        ->assertInertia(fn (Assert $page) => $page->where('displayName', 'Dr Mehdi Ben Ali'));
+});
+
 it('forbids a user without any role', function () {
     $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertForbidden();
 });

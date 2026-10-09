@@ -24,7 +24,7 @@ class DashboardController extends Controller
     public function show(Request $request, Role $role): Response
     {
         return Inertia::render("{$role->value}/dashboard", [
-            'firstName' => strtok((string) $request->user()?->name, ' '),
+            'displayName' => (string) $request->user()?->name,
         ]);
     }
 }

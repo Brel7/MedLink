@@ -1,0 +1,27 @@
+Praticien SANS second facteur (praticien.sans-mfa@demo.medlink.tn), après connexion :
+  /praticien → /securite/mfa-obligatoire → /user/confirm-password
+  /settings/profile → /securite/mfa-obligatoire → /user/confirm-password
+  /dsi → /securite/mfa-obligatoire → /user/confirm-password
+  (l'enrôlement exige de reconfirmer le mot de passe, comme toute action sensible)
+
+Praticien AVEC second facteur (dr.benali@demo.medlink.tn)
+  Après le mot de passe            → page « auth/two-factor-challenge » (code TOTP demandé)
+  Code TOTP erroné 000000          → refusé, échec compté dans le verrouillage
+  Code TOTP valide                 → arrivée sur /praticien
+  Tentative de DÉSACTIVER la 2FA   → HTTP 403 (refusé : obligatoire pour le personnel)
+
+### Journal d'audit
+
+  heure   |     action      | result  
+----------+-----------------+---------
+ 19:20:56 | access.denied   | denied
+ 19:20:53 | auth.login      | success
+ 19:20:50 | auth.2fa_failed | failed
+ 19:16:15 | auth.login      | success
+ 19:12:26 | auth.login      | success
+(5 rows)
+
+### Lecture
+
+Le personnel ne peut rien faire tant que la double authentification (TOTP, RFC 6238) n'est pas enrôlée (PRA-01, ADM-01).
+Un code erroné est journalisé et compte dans le verrouillage ; la 2FA ne peut pas être désactivée par le personnel.

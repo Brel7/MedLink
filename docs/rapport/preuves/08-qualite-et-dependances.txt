@@ -1,15 +1,18 @@
 $ composer test   (Pint + PHPStan niveau 7 + Pest)
 
-    PASS   ......................................................... 103 files  
+    PASS   ......................................................... 121 files  
  [OK] No errors                                                                 
    PASS  Tests\Unit\ExampleTest
    PASS  Tests\Unit\PasswordPolicyTest
+   PASS  Tests\Feature\Access\RoleAccessTest
+   PASS  Tests\Feature\Access\RouteGuardTest
    PASS  Tests\Feature\Activation\ActivationCodeIssuerTest
    PASS  Tests\Feature\Activation\ActivationFlowTest
    PASS  Tests\Feature\Audit\AuditLogTest
    PASS  Tests\Feature\Auth\AuthenticationTest
    PASS  Tests\Feature\Auth\EmailVerificationTest
    PASS  Tests\Feature\Auth\LoginSecurityTest
+   PASS  Tests\Feature\Auth\MfaTest
    PASS  Tests\Feature\Auth\PasswordConfirmationTest
    PASS  Tests\Feature\Auth\PasswordResetSecurityTest
    PASS  Tests\Feature\Auth\PasswordResetTest
@@ -18,15 +21,16 @@ $ composer test   (Pint + PHPStan niveau 7 + Pest)
    PASS  Tests\Feature\Auth\TwoFactorChallengeTest
    PASS  Tests\Feature\Auth\VerificationNotificationTest
    PASS  Tests\Feature\ConfigurationTest
-   PASS  Tests\Feature\DashboardTest
+   PASS  Tests\Feature\DemoSeederTest
    PASS  Tests\Feature\ExampleTest
    PASS  Tests\Feature\PublicPagesTest
    PASS  Tests\Feature\Security\ErrorPagesTest
    PASS  Tests\Feature\Security\SecurityHeadersTest
    PASS  Tests\Feature\Settings\ProfileUpdateTest
+   PASS  Tests\Feature\Settings\SecuritySettingsTest
    PASS  Tests\Feature\Settings\SecurityTest
-  Tests:    113 passed (470 assertions)
-  Duration: 17.49s
+  Tests:    154 passed (718 assertions)
+  Duration: 18.88s
 
 ### $ composer audit   (dépendances PHP)
 

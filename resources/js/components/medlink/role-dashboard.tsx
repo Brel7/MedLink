@@ -7,10 +7,10 @@ import { edit as editSecurity } from '@/routes/security';
 
 type Props = {
     role: RoleName;
-    firstName: string;
+    displayName: string;
 };
 
-export default function RoleDashboard({ role, firstName }: Props) {
+export default function RoleDashboard({ role, displayName }: Props) {
     const { auth } = usePage().props;
     const twoFactor = Boolean(auth.user?.two_factor_enabled);
 
@@ -23,7 +23,7 @@ export default function RoleDashboard({ role, firstName }: Props) {
                         {auth.user?.roleLabel as string}
                     </Badge>
                     <h1 className="font-display text-3xl font-semibold text-primary">
-                        Bonjour {firstName}
+                        Bonjour {displayName}
                     </h1>
                     <p className="max-w-2xl text-muted-foreground">
                         Votre espace MedLink est prêt. Les modules ci-dessous

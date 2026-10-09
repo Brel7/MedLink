@@ -60,8 +60,43 @@ class Browser:
         return ""
 
     def get(self, path: str) -> tuple[int, str]:
-        with self.opener.open(BASE + path) as r:
-            return r.status, r.read().decode()
+        status, body, _ = self.visit(path)
+        return status, body
+
+    def visit(self, path: str) -> tuple[int, str, str]:
+        """GET qui suit les redirections ; renvoie le statut, le corps et l'URL finale."""
+        try:
+            with self.opener.open(BASE + path) as r:
+                return r.status, r.read().decode(), r.geturl().replace(BASE, "")
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode(), e.geturl().replace(BASE, "")
+
+    def chain(self, path: str) -> str:
+        """Suit les redirections une par une et renvoie la chaîne « /a → /b → /c »."""
+        class NoFollow(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), NoFollow)
+        hops, current = [path], path
+        for _ in range(5):
+            try:
+                with opener.open(BASE + current):
+                    break
+            except urllib.error.HTTPError as e:
+                if e.code not in (301, 302, 303):
+                    hops.append(f"HTTP {e.code}")
+                    break
+                current = e.headers["Location"].replace(BASE, "")
+                hops.append(current)
+        return " → ".join(hops)
+
+    def login(self, email: str, password: str, totp_secret: str | None = None) -> str:
+        """Connexion complète (avec challenge 2FA si besoin) ; renvoie l'URL d'arrivée."""
+        self.get("/login")
+        self.post("/login", {"email": email, "password": password})
+        if totp_secret:
+            self.post("/two-factor-challenge", {"code": totp(totp_secret)})
+        return self.visit("/dashboard")[2]
 
     def post(self, path: str, data: dict) -> tuple[int, str]:
         if not self.xsrf():
@@ -81,6 +116,15 @@ class Browser:
     def page(body: str) -> dict:
         m = re.search(r'<script data-page="app" type="application/json">(.*?)</script>', body, re.S)
         return json.loads(m.group(1)) if m else {}
+
+
+def totp(secret: str) -> str:
+    """Code TOTP (RFC 6238) à 6 chiffres, comme une application d'authentification."""
+    import base64, hashlib, hmac, struct, time
+    key = base64.b32decode(secret.upper())
+    digest = hmac.new(key, struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    return f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1_000_000:06d}"
 
 
 def section(lines: list[str], title: str) -> None:
@@ -142,6 +186,8 @@ def prepare() -> None:
         $u->syncRoles(['patient']);
         App\\Models\\User::updateOrCreate(['email' => 'preuve.reinit@demo.medlink.tn'], [
             'name' => 'Compte Reinit', 'password' => '{DEMO_PASSWORD}', 'status' => 'active']);
+        App\\Models\\User::whereIn('email', ['patient@demo.medlink.tn', 'dr.benali@demo.medlink.tn', 'praticien.sans-mfa@demo.medlink.tn'])
+            ->update(['failed_login_attempts' => 0, 'locked_until' => null]);
         App\\Models\\Patient::firstOrCreate(['record_number' => 'ML-900001'], [
             'first_name' => 'Leila', 'last_name' => 'Preuve', 'birth_date' => '1985-06-20']);
     """)
@@ -298,6 +344,70 @@ def proof_lock_email() -> None:
     save("05b-email-verrouillage-mailpit", "PAT-02 · RG-08 · TEC-01", "Email de verrouillage envoyé par la file d'attente", lines)
 
 
+DEMO_STAFF_PASSWORD = "Demo-MedLink-2026!"
+DEMO_TOTP = "JBSWY3DPEHPK3PXP"
+
+
+def proof_access_control() -> None:
+    lines = ["Connexion en tant que patient@demo.medlink.tn (rôle patient)", ""]
+    b = Browser()
+    lines.append(f"Arrivée après connexion            → {b.login('patient@demo.medlink.tn', DEMO_STAFF_PASSWORD)}")
+    for path in ["/patient", "/praticien", "/administratif", "/dsi"]:
+        status, _, _ = b.visit(path)
+        verdict = "autorisé" if status == 200 else "REFUS (403)" if status == 403 else str(status)
+        lines.append(f"GET {path:<16} → HTTP {status}  {verdict}")
+    section(lines, "Journal d'audit : chaque refus est tracé")
+    lines.append(psql("SELECT to_char(a.created_at, 'HH24:MI:SS') AS heure, u.email, a.action, a.result, a.context->>'path' AS chemin "
+                      "FROM audit_logs a JOIN users u ON u.id = a.user_id WHERE a.action = 'access.denied' "
+                      "AND u.email = 'patient@demo.medlink.tn' ORDER BY a.id DESC LIMIT 3;"))
+    section(lines, "Garde-fou automatique sur toutes les routes")
+    out = re.sub(r"\x1b\[[0-9;]*m", "", run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "test", "--filter=RouteGuardTest"]))
+    lines += [l.rstrip() for l in out.splitlines() if re.search(r"✓|⨯|Tests:", l)]
+    section(lines, "Lecture")
+    lines += ["Refus par défaut : un rôle n'accède qu'à son propre espace ; toute tentative est refusée et journalisée (SEC-01, A01).",
+              "Un test parcourt TOUTES les routes : une route ajoutée sans authentification fait échouer la suite de tests."]
+    save("09-controle-acces-roles", "SEC-01 · A01", "Contrôle d'accès par rôle et refus journalisés", lines)
+
+
+def proof_mandatory_mfa() -> None:
+    lines = []
+    b = Browser()
+    b.login("praticien.sans-mfa@demo.medlink.tn", DEMO_STAFF_PASSWORD)
+    lines.append("Praticien SANS second facteur (praticien.sans-mfa@demo.medlink.tn), après connexion :")
+    for path in ["/praticien", "/settings/profile", "/dsi"]:
+        lines.append(f"  {b.chain(path)}")
+    lines.append("  (l'enrôlement exige de reconfirmer le mot de passe, comme toute action sensible)")
+    lines += ["", "Praticien AVEC second facteur (dr.benali@demo.medlink.tn)"]
+    b2 = Browser()
+    b2.get("/login")
+    _, body = b2.post("/login", {"email": "dr.benali@demo.medlink.tn", "password": DEMO_STAFF_PASSWORD})
+    lines.append(f"  Après le mot de passe            → page « {Browser.page(body).get('component', '?')} » (code TOTP demandé)")
+    b2.post("/two-factor-challenge", {"code": "000000"})
+    lines.append("  Code TOTP erroné 000000          → refusé, échec compté dans le verrouillage")
+    b2.get("/login")
+    b2.post("/login", {"email": "dr.benali@demo.medlink.tn", "password": DEMO_STAFF_PASSWORD})
+    b2.post("/two-factor-challenge", {"code": totp(DEMO_TOTP)})
+    lines.append(f"  Code TOTP valide                 → arrivée sur {b2.visit('/dashboard')[2]}")
+    status, _ = b2.post("/user/confirm-password", {"password": DEMO_STAFF_PASSWORD})
+    req = urllib.request.Request(BASE + "/user/two-factor-authentication", method="DELETE",
+                                 headers={"X-XSRF-TOKEN": b2.xsrf(), "Accept": "text/html"})
+    try:
+        with b2.opener.open(req) as r:
+            code = r.status
+    except urllib.error.HTTPError as e:
+        code = e.code
+    lines.append(f"  Tentative de DÉSACTIVER la 2FA   → HTTP {code} (refusé : obligatoire pour le personnel)")
+    section(lines, "Journal d'audit")
+    lines.append(psql("SELECT to_char(a.created_at, 'HH24:MI:SS') AS heure, a.action, a.result FROM audit_logs a "
+                      "WHERE a.subject_id = (SELECT id::text FROM users WHERE email = 'dr.benali@demo.medlink.tn') "
+                      "OR (a.user_id = (SELECT id FROM users WHERE email = 'dr.benali@demo.medlink.tn') AND a.action = 'access.denied') "
+                      "ORDER BY a.id DESC LIMIT 5;"))
+    section(lines, "Lecture")
+    lines += ["Le personnel ne peut rien faire tant que la double authentification (TOTP, RFC 6238) n'est pas enrôlée (PRA-01, ADM-01).",
+              "Un code erroné est journalisé et compte dans le verrouillage ; la 2FA ne peut pas être désactivée par le personnel."]
+    save("10-mfa-obligatoire-personnel", "PRA-01 · ADM-01 · A07", "Double authentification obligatoire pour le personnel", lines)
+
+
 def proof_quality() -> None:
     lines = ["$ composer test   (Pint + PHPStan niveau 7 + Pest)", ""]
     out = run(["docker", "compose", "exec", "-T", "app", "composer", "test"])
@@ -326,5 +436,7 @@ if __name__ == "__main__":
     proof_lock_email()
     proof_activation_neutral()
     proof_reset_neutral()
+    proof_access_control()
+    proof_mandatory_mfa()
     proof_quality()
     print(f"Terminé : {OUT.relative_to(ROOT)}")

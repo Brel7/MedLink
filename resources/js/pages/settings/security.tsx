@@ -77,7 +77,9 @@ export default function Security(props: Props) {
                             </div>
 
                             <div className="grid gap-2">
-                                <Label htmlFor="password">New password</Label>
+                                <Label htmlFor="password">
+                                    Nouveau mot de passe
+                                </Label>
 
                                 <PasswordInput
                                     id="password"
