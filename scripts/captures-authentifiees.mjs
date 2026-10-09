@@ -1,0 +1,199 @@
+// Captures d’écran authentifiées (lot C) via le Chrome DevTools Protocol. À lancer sous Windows (Node 22 + Chrome) :
+//   node scripts/captures-authentifiees.mjs <dossier-de-sortie>
+import { spawn } from 'node:child_process';
+import { createHmac } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const BASE = 'http://localhost:8088';
+const OUT = process.argv[2];
+const PASSWORD = 'Demo-MedLink-2026!';
+const SECRET = 'JBSWY3DPEHPK3PXP';
+mkdirSync(OUT, { recursive: true });
+
+function totp(secret) {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    let bits = '';
+    for (const c of secret)
+        bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
+    const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+    const h = createHmac('sha1', key).update(counter).digest();
+    const o = h[h.length - 1] & 0xf;
+    return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(
+        6,
+        '0',
+    );
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function session(name, port, scenario, scheme = 'light') {
+    const profile = join(OUT, `.profile-${name}`);
+    const chrome = spawn(CHROME, [
+        '--headless=new',
+        '--disable-gpu',
+        '--hide-scrollbars',
+        `--remote-debugging-port=${port}`,
+        `--user-data-dir=${profile}`,
+        '--window-size=1440,900',
+        'about:blank',
+    ]);
+    let targets;
+    for (let i = 0; i < 50; i++) {
+        try {
+            targets = await (
+                await fetch(`http://127.0.0.1:${port}/json/list`)
+            ).json();
+            break;
+        } catch {
+            await sleep(200);
+        }
+    }
+    const ws = new WebSocket(
+        targets.find((t) => t.type === 'page').webSocketDebuggerUrl,
+    );
+    await new Promise((r) => ws.addEventListener('open', r));
+    let id = 0;
+    const pending = new Map();
+    const listeners = [];
+    ws.addEventListener('message', (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.id && pending.has(msg.id)) {
+            pending.get(msg.id)(msg.result);
+            pending.delete(msg.id);
+        } else listeners.forEach((l) => l(msg));
+    });
+    const send = (method, params = {}) =>
+        new Promise((r) => {
+            const i = ++id;
+            pending.set(i, r);
+            ws.send(JSON.stringify({ id: i, method, params }));
+        });
+    await send('Page.enable');
+    await send('Emulation.setDeviceMetricsOverride', {
+        width: 1440,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+    });
+    await send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-color-scheme', value: scheme }],
+    });
+
+    const page = {
+        async go(path) {
+            await send('Page.navigate', { url: BASE + path });
+            await sleep(3500);
+        },
+        async fill(selector, value) {
+            await send('Runtime.evaluate', {
+                expression: `(() => { const el = document.querySelector(${JSON.stringify(selector)});
+                const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+                setter.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+            });
+        },
+        async submit() {
+            await send('Runtime.evaluate', {
+                expression: `document.querySelector('form button[type=submit], form button:not([type])').click()`,
+            });
+            await sleep(4000);
+        },
+        async url() {
+            return (
+                await send('Runtime.evaluate', {
+                    expression: 'location.pathname',
+                    returnByValue: true,
+                })
+            ).result.value;
+        },
+        async shot(file) {
+            const { data } = await send('Page.captureScreenshot', {
+                format: 'png',
+            });
+            writeFileSync(join(OUT, file), Buffer.from(data, 'base64'));
+            console.log(`  ✓ ${file}  (${await page.url()})`);
+        },
+        async login(email, withTotp = false) {
+            await page.go('/login');
+            await page.fill('#email', email);
+            await page.fill('#password', PASSWORD);
+            await page.submit();
+            if (withTotp) {
+                await sleep(1000);
+                await page.fill(
+                    'input[name=code], input[autocomplete=one-time-code]',
+                    totp(SECRET),
+                );
+                await page.submit();
+            }
+        },
+    };
+
+    try {
+        await scenario(page);
+    } finally {
+        ws.close();
+        chrome.kill();
+        await sleep(1500);
+        try {
+            rmSync(profile, { recursive: true, force: true });
+        } catch {
+            /* profil encore verrouillé par Chrome : sans conséquence */
+        }
+    }
+}
+
+await session('patient', 9331, async (p) => {
+    await p.login('patient@demo.medlink.tn');
+    await p.go('/patient');
+    await p.shot('espace-patient.png');
+    await p.go('/settings/profile');
+    await p.shot('profil-lecture-seule.png');
+});
+
+await session('praticien', 9332, async (p) => {
+    await p.go('/login');
+    await p.fill('#email', 'dr.benali@demo.medlink.tn');
+    await p.fill('#password', PASSWORD);
+    await p.submit();
+    await p.shot('challenge-2fa.png');
+    await p.fill(
+        'input[name=code], input[autocomplete=one-time-code]',
+        totp(SECRET),
+    );
+    await p.submit();
+    await p.shot('espace-praticien.png');
+    await p.go('/settings/security');
+    await p.fill('#password', PASSWORD);
+    await p.submit();
+    await p.shot('securite-compte-personnel.png');
+});
+
+await session('sans-mfa', 9333, async (p) => {
+    await p.login('praticien.sans-mfa@demo.medlink.tn');
+    await p.go('/praticien');
+    await p.fill('#password', PASSWORD);
+    await p.submit();
+    await p.shot('mfa-obligatoire.png');
+});
+
+await session('temporaire', 9334, async (p) => {
+    await p.login('admin.temporaire@demo.medlink.tn', true);
+    await p.go('/administratif');
+    await p.shot('mot-de-passe-temporaire.png');
+});
+
+await sleep(31000); // les comptes de démo partagent le secret TOTP : un code ne sert qu'une fois
+await session(
+    'dsi',
+    9335,
+    async (p) => {
+        await p.login('dsi@demo.medlink.tn', true);
+        await p.go('/dsi');
+        await p.shot('espace-dsi-sombre.png');
+    },
+    'dark',
+);

@@ -1,0 +1,46 @@
+$ composer test   (Pint + PHPStan niveau 7 + Pest)
+
+    PASS   ......................................................... 124 files  
+ [OK] No errors                                                                 
+   PASS  Tests\Unit\ExampleTest
+   PASS  Tests\Unit\PasswordPolicyTest
+   PASS  Tests\Feature\Access\RoleAccessTest
+   PASS  Tests\Feature\Access\RouteGuardTest
+   PASS  Tests\Feature\Activation\ActivationCodeIssuerTest
+   PASS  Tests\Feature\Activation\ActivationFlowTest
+   PASS  Tests\Feature\Audit\AuditLogTest
+   PASS  Tests\Feature\Auth\AuthenticationTest
+   PASS  Tests\Feature\Auth\EmailVerificationTest
+   PASS  Tests\Feature\Auth\LoginSecurityTest
+   PASS  Tests\Feature\Auth\MfaTest
+   PASS  Tests\Feature\Auth\PasswordConfirmationTest
+   PASS  Tests\Feature\Auth\PasswordResetSecurityTest
+   PASS  Tests\Feature\Auth\PasswordResetTest
+   PASS  Tests\Feature\Auth\RegistrationDisabledTest
+   PASS  Tests\Feature\Auth\SessionLifetimeTest
+   PASS  Tests\Feature\Auth\TwoFactorChallengeTest
+   PASS  Tests\Feature\Auth\VerificationNotificationTest
+   PASS  Tests\Feature\ConfigurationTest
+   PASS  Tests\Feature\DemoSeederTest
+   PASS  Tests\Feature\ExampleTest
+   PASS  Tests\Feature\PublicPagesTest
+   PASS  Tests\Feature\Security\ErrorPagesTest
+   PASS  Tests\Feature\Security\ReviewFindingsTest
+   PASS  Tests\Feature\Security\SecurityHeadersTest
+   PASS  Tests\Feature\Settings\ProfileUpdateTest
+   PASS  Tests\Feature\Settings\SecuritySettingsTest
+   PASS  Tests\Feature\Settings\SecurityTest
+  Tests:    166 passed (782 assertions)
+  Duration: 36.18s
+
+### $ composer audit   (dépendances PHP)
+
+No security vulnerability advisories found.
+
+### $ npm audit --audit-level=high   (dépendances JavaScript)
+
+found 0 vulnerabilities
+
+### Lecture
+
+Tests automatisés verts, analyse statique sans erreur, aucune dépendance vulnérable de criticité haute (TEC-02, SEC-08, A06).

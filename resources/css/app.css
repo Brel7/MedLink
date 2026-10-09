@@ -1,0 +1,180 @@
+@import 'tailwindcss';
+
+@import 'tw-animate-css';
+
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Identité MedLink — « confiance clinique ».
+ * Marine #1E4A7A (encre, actions), bleu #2A7FC1 (focus, interactif), cyan #4FC3E0 (décoratif
+ * uniquement : contraste insuffisant pour du texte), argent pour les surfaces.
+ */
+@theme {
+    --font-sans:
+        'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+    --font-display: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+
+    --radius-lg: var(--radius);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-sm: calc(var(--radius) - 4px);
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --color-link: var(--link);
+    --color-accent-cyan: var(--accent-cyan);
+    --color-panel: var(--panel);
+    --color-panel-foreground: var(--panel-foreground);
+
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+}
+
+:root {
+    --background: #f6f8fb;
+    --foreground: #13283f;
+    --card: #ffffff;
+    --card-foreground: #13283f;
+    --popover: #ffffff;
+    --popover-foreground: #13283f;
+    --primary: #1e4a7a;
+    --primary-foreground: #ffffff;
+    --secondary: #e3e9f0;
+    --secondary-foreground: #1e4a7a;
+    --muted: #edf1f6;
+    --muted-foreground: #4b5f75;
+    --accent: #e2edf8;
+    --accent-foreground: #1e4a7a;
+    --destructive: #b42318;
+    --destructive-foreground: #b42318;
+    --border: #d6dee8;
+    --input: #c3cfdc;
+    --ring: #2a7fc1;
+    --link: #1d6aa8;
+    --accent-cyan: #4fc3e0;
+    --panel: #1e4a7a;
+    --panel-foreground: #ffffff;
+    --chart-1: #1e4a7a;
+    --chart-2: #2a7fc1;
+    --chart-3: #4fc3e0;
+    --chart-4: #7a8ea5;
+    --chart-5: #b9c7d6;
+    --radius: 0.5rem;
+    --sidebar: #ffffff;
+    --sidebar-foreground: #13283f;
+    --sidebar-primary: #1e4a7a;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #e2edf8;
+    --sidebar-accent-foreground: #1e4a7a;
+    --sidebar-border: #d6dee8;
+    --sidebar-ring: #2a7fc1;
+}
+
+.dark {
+    --background: #0d1a2a;
+    --foreground: #e6edf5;
+    --card: #132439;
+    --card-foreground: #e6edf5;
+    --popover: #132439;
+    --popover-foreground: #e6edf5;
+    --primary: #8cc8f2;
+    --primary-foreground: #0d1a2a;
+    --secondary: #1b3049;
+    --secondary-foreground: #e6edf5;
+    --muted: #172a40;
+    --muted-foreground: #a3b4c7;
+    --accent: #1b3049;
+    --accent-foreground: #e6edf5;
+    --destructive: #f97066;
+    --destructive-foreground: #f97066;
+    --border: #243a52;
+    --input: #2d4661;
+    --ring: #4fc3e0;
+    --link: #8cc8f2;
+    --accent-cyan: #4fc3e0;
+    --panel: #10223a;
+    --panel-foreground: #e6edf5;
+    --chart-1: #8cc8f2;
+    --chart-2: #4fc3e0;
+    --chart-3: #2a7fc1;
+    --chart-4: #a3b4c7;
+    --chart-5: #5b7390;
+    --sidebar: #10223a;
+    --sidebar-foreground: #e6edf5;
+    --sidebar-primary: #8cc8f2;
+    --sidebar-primary-foreground: #0d1a2a;
+    --sidebar-accent: #1b3049;
+    --sidebar-accent-foreground: #e6edf5;
+    --sidebar-border: #243a52;
+    --sidebar-ring: #4fc3e0;
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+    }
+
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-ring;
+    }
+}
+
+/* Seule animation non déclenchée par l'utilisateur : le tracé du réseau au chargement. */
+@media (prefers-reduced-motion: no-preference) {
+    .network-draw {
+        stroke-dashoffset: 400;
+        animation: network-draw 1.6s ease-out 0.2s both;
+    }
+}
+
+@keyframes network-draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}

@@ -1,0 +1,20 @@
+$ curl -s http://localhost:8025/api/v1/messages   (Mailpit, emails capturés en développement)
+
+2026-10-09T19:46:20  À : preuve.verrouillage@demo.medlink.tn    Objet : Votre compte MedLink est temporairement verrouillé
+
+### Contenu de l'email de verrouillage
+
+MedLink: http://localhost:8088
+# Bonjour,
+Votre compte MedLink a été temporairement verrouillé suite à plusieurs tentatives de connexion échouées.
+Il sera de nouveau accessible dans 15 minutes.
+Si ce n’est pas vous, nous vous recommandons de réinitialiser votre mot de passe.
+Réinitialiser mon mot de passe: http://localhost:8088/forgot-password
+L’équipe MedLink
+Si vous avez des difficultés à cliquer sur le bouton "Réinitialiser mon mot de passe", copiez et collez l'URL ci-dessous
+dans votre navigateur Web : [http://localhost:8088/forgot-password](http://localhost:8088/forgot-password)
+© 2026 MedLink. Tous droits réservés.
+
+### Lecture
+
+L'email est envoyé par la file d'attente (Queue Laravel, TEC-01) et ne contient aucune donnée médicale (RG-08).

@@ -1,0 +1,87 @@
+# Environnement de développement MedLink (léger : image PHP prête à l'emploi + Node, sans Sail).
+# Usage : docker compose up -d   puis   docker compose exec app php artisan ...
+services:
+    app:
+        build: ./docker/app
+        image: 'medlink/app:dev'
+        user: '${UID:-1000}:${GID:-1000}'
+        working_dir: /var/www/html
+        command: ['php', 'artisan', 'serve', '--host=0.0.0.0', '--port=8000']
+        environment:
+            HOME: /tmp
+        ports:
+            - '127.0.0.1:${APP_PORT:-8000}:8000'
+        volumes:
+            - '.:/var/www/html'
+        depends_on:
+            pgsql:
+                condition: service_healthy
+            mailpit:
+                condition: service_started
+    queue:
+        image: 'medlink/app:dev'
+        user: '${UID:-1000}:${GID:-1000}'
+        working_dir: /var/www/html
+        command: ['php', 'artisan', 'queue:work', '--tries=3', '--backoff=10']
+        environment:
+            HOME: /tmp
+        volumes:
+            - '.:/var/www/html'
+        restart: unless-stopped
+        depends_on:
+            pgsql:
+                condition: service_healthy
+    node:
+        image: 'medlink/app:dev'
+        user: '${UID:-1000}:${GID:-1000}'
+        working_dir: /var/www/html
+        # Supprime public/hot à l'arrêt : sinon l'application pointerait vers un serveur Vite éteint.
+        command:
+            - sh
+            - -c
+            - |
+                npm install
+                trap 'rm -f public/hot; kill 0' TERM INT
+                ./node_modules/.bin/vp dev &
+                wait
+        init: true
+        stop_grace_period: 5s
+        environment:
+            HOME: /tmp
+        ports:
+            - '127.0.0.1:${VITE_PORT:-5173}:5173'
+        volumes:
+            - '.:/var/www/html'
+    pgsql:
+        image: 'postgres:18-alpine'
+        ports:
+            - '127.0.0.1:${FORWARD_DB_PORT:-5432}:5432'
+        environment:
+            PGPASSWORD: '${DB_PASSWORD:-secret}'
+            POSTGRES_DB: '${DB_DATABASE}'
+            POSTGRES_USER: '${DB_USERNAME}'
+            POSTGRES_PASSWORD: '${DB_PASSWORD:-secret}'
+        volumes:
+            - 'medlink-pgsql:/var/lib/postgresql'
+            - './docker/pgsql/create-testing-database.sql:/docker-entrypoint-initdb.d/10-create-testing-database.sql'
+        healthcheck:
+            test:
+                [
+                    'CMD',
+                    'pg_isready',
+                    '-q',
+                    '-d',
+                    '${DB_DATABASE}',
+                    '-U',
+                    '${DB_USERNAME}',
+                ]
+            interval: 5s
+            retries: 10
+            timeout: 5s
+    mailpit:
+        image: 'axllent/mailpit:latest'
+        ports:
+            - '127.0.0.1:${FORWARD_MAILPIT_DASHBOARD_PORT:-8025}:8025'
+volumes:
+    medlink-pgsql:
+        driver: local

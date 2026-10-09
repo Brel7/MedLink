@@ -1,0 +1,28 @@
+Connexion en tant que patient@demo.medlink.tn (rôle patient)
+
+Arrivée après connexion            → /patient
+GET /patient         → HTTP 200  autorisé
+GET /praticien       → HTTP 403  REFUS (403)
+GET /administratif   → HTTP 403  REFUS (403)
+GET /dsi             → HTTP 403  REFUS (403)
+
+### Journal d'audit : chaque refus est tracé
+
+  heure   |          email          |    action     | result |    chemin     
+----------+-------------------------+---------------+--------+---------------
+ 19:46:54 | patient@demo.medlink.tn | access.denied | denied | dsi
+ 19:46:54 | patient@demo.medlink.tn | access.denied | denied | administratif
+ 19:46:53 | patient@demo.medlink.tn | access.denied | denied | praticien
+(3 rows)
+
+### Garde-fou automatique sur toutes les routes
+
+  ✓ it protects every non-public route with authentication               1.02s
+  ✓ it requires the matching role on every role space                    0.04s
+  ✓ it keeps the public route list honest                                0.04s
+  Tests:    3 passed (23 assertions)
+
+### Lecture
+
+Refus par défaut : un rôle n'accède qu'à son propre espace ; toute tentative est refusée et journalisée (SEC-01, A01).
+Un test parcourt TOUTES les routes : une route ajoutée sans authentification fait échouer la suite de tests.

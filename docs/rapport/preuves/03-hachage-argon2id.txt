@@ -1,0 +1,21 @@
+$ psql -c "SELECT email, password FROM users …"
+
+                email                |             password_en_base              
+-------------------------------------+-------------------------------------------
+ preuve.verrouillage@demo.medlink.tn | $argon2id$v=19$m=65536,t=4,p=1$dU5xdFY2d…
+ preuve.reinit@demo.medlink.tn       | $argon2id$v=19$m=65536,t=4,p=1$NE9kVVpvc…
+ dsi@demo.medlink.tn                 | $argon2id$v=19$m=65536,t=4,p=1$dVl6S0JsZ…
+(3 rows)
+
+### Codes d'activation
+
+ record_number |               code_en_base                |       expires_at       | attempts 
+---------------+-------------------------------------------+------------------------+----------
+ ML-900001     | $argon2id$v=19$m=65536,t=4,p=1$V1dsSkVTM… | 2026-10-16 19:19:48+00 |        3
+ ML-900001     | $argon2id$v=19$m=65536,t=4,p=1$YXRFTHVOb… | 2026-10-16 19:02:08+00 |        2
+ ML-900001     | $argon2id$v=19$m=65536,t=4,p=1$RDR4OVRQN… | 2026-10-16 18:59:33+00 |        3
+(3 rows)
+
+### Lecture
+
+Mots de passe et codes d'activation sont hachés avec Argon2id : aucun n'est stocké en clair (CDC §6.1, RG-09).
