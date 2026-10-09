@@ -8,6 +8,7 @@ use App\Models\Clinique;
 use App\Models\Disponibilite;
 use App\Models\Fermeture;
 use App\Models\Praticien;
+use App\Models\RendezVous;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Carbon;
@@ -195,4 +196,49 @@ it('stores absence bounds as absolute instants whatever the input timezone', fun
 
     expect($utc->debut)->toBe('07:40')
         ->and($absence->fresh()->debut->equalTo(tunis('2026-10-12 08:40')))->toBeTrue();
+});
+
+function rdv(Praticien $fiche, string $clinique, string $debut, string $fin): RendezVous
+{
+    return RendezVous::factory()->create([
+        'praticien_id' => $fiche->id,
+        'clinique_id' => Clinique::where('nom', $clinique)->sole()->id,
+        'debut' => tunis($debut),
+        'fin' => tunis($fin),
+    ]);
+}
+
+it('hides a slot booked by a confirmed appointment', function () {
+    plage($this->fiche, 'Tunis', 1, 480, 600);
+    rdv($this->fiche, 'Tunis', '2026-10-12 09:00', '2026-10-12 09:20');
+
+    expect(debuts(creneaux($this->fiche, '2026-10-12', '2026-10-13')))->toBe([
+        '2026-10-12 08:00', '2026-10-12 08:20', '2026-10-12 08:40', '2026-10-12 09:20', '2026-10-12 09:40',
+    ]);
+});
+
+it('shows the slot again once the appointment is cancelled', function () {
+    plage($this->fiche, 'Tunis', 1, 540, 580);
+    rdv($this->fiche, 'Tunis', '2026-10-12 09:00', '2026-10-12 09:20')
+        ->update(['statut' => 'annule', 'annule_par' => 'patient', 'annule_le' => now()]);
+
+    expect(debuts(creneaux($this->fiche, '2026-10-12', '2026-10-13')))->toBe(['2026-10-12 09:00', '2026-10-12 09:20']);
+});
+
+it('hides slots overlapping an appointment booked in another clinic', function () {
+    $fiche = praticienWithFiche(['Tunis', 'Sousse'])->praticien;
+    plage($fiche, 'Tunis', 1, 540, 600);
+    rdv($fiche, 'Sousse', '2026-10-12 09:10', '2026-10-12 09:30');
+
+    expect(debuts(creneaux($fiche, '2026-10-12', '2026-10-13')))->toBe(['2026-10-12 09:40']);
+});
+
+it('hides every slot an appointment overlaps after the specialty duration changed', function () {
+    plage($this->fiche, 'Tunis', 1, 480, 600);
+    rdv($this->fiche, 'Tunis', '2026-10-12 09:00', '2026-10-12 09:20');
+    $this->fiche->specialite->update(['duree_minutes' => 30]);
+
+    expect(debuts(creneaux($this->fiche->fresh(), '2026-10-12', '2026-10-13')))->toBe([
+        '2026-10-12 08:00', '2026-10-12 08:30', '2026-10-12 09:30',
+    ]);
 });

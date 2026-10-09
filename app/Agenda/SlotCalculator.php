@@ -8,13 +8,15 @@ use App\Models\Clinique;
 use App\Models\Disponibilite;
 use App\Models\Fermeture;
 use App\Models\Praticien;
+use App\Models\RendezVous;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
  * Source unique des créneaux (spec §2) : la semaine type découpée selon la durée de la spécialité,
- * moins les absences, les fermetures, ce qui est désactivé et le passé. Rien n'est stocké.
+ * moins les absences, les fermetures, les rendez-vous confirmés, ce qui est désactivé et le passé.
+ * Seuls les rendez-vous sont stockés, pas les créneaux.
  */
 class SlotCalculator
 {
@@ -44,6 +46,8 @@ class SlotCalculator
                     ->with('clinique'),
                 // Bornes converties en UTC : une date liée sans son décalage serait lue comme UTC par PostgreSQL.
                 'absences' => fn ($query) => $query->where('debut', '<', $to->utc())->where('fin', '>', $from->utc()),
+                // Un rendez-vous occupe le praticien quelle que soit la clinique (RG-01).
+                'rendezVous' => fn ($query) => $query->confirmes()->where('debut', '<', $to->utc())->where('fin', '>', $from->utc()),
             ])
             ->get();
 
@@ -71,7 +75,7 @@ class SlotCalculator
                         continue;
                     }
 
-                    $slots->push(...$this->cut($plage, $jour, $duree, $praticien->absences, $from, $to, $now));
+                    $slots->push(...$this->cut($plage, $jour, $duree, $praticien->absences, $praticien->rendezVous, $from, $to, $now));
                 }
             }
         }
@@ -83,6 +87,7 @@ class SlotCalculator
 
     /**
      * @param  Collection<int, Absence>  $absences
+     * @param  Collection<int, RendezVous>  $rendezVous
      * @return list<Slot>
      */
     private function cut(
@@ -90,6 +95,7 @@ class SlotCalculator
         CarbonImmutable $jour,
         int $duree,
         Collection $absences,
+        Collection $rendezVous,
         CarbonImmutable $from,
         CarbonImmutable $to,
         CarbonImmutable $now,
@@ -108,7 +114,9 @@ class SlotCalculator
                 && $start->lessThan($absence->fin)
                 && $end->greaterThan($absence->debut));
 
-            if (! $absent) {
+            $reserve = $rendezVous->contains(fn (RendezVous $rdv) => $start->lessThan($rdv->fin) && $end->greaterThan($rdv->debut));
+
+            if (! $absent && ! $reserve) {
                 $slots[] = new Slot($start, $end, $plage->praticien_id, $plage->clinique_id);
             }
         }
