@@ -1,5 +1,5 @@
-// Captures d’écran authentifiées (lot C) via le Chrome DevTools Protocol. À lancer sous Windows (Node 22 + Chrome) :
-//   node scripts/captures-authentifiees.mjs <dossier-de-sortie>
+// Captures d’écran authentifiées via le Chrome DevTools Protocol. À lancer sous Windows (Node 22 + Chrome) :
+//   node scripts/captures-authentifiees.mjs <dossier-de-sortie> [socle|referentiel]
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { join } from 'node:path';
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const BASE = 'http://localhost:8088';
 const OUT = process.argv[2];
+const SET = process.argv[3] ?? 'socle';
 const PASSWORD = 'Demo-MedLink-2026!';
 const SECRET = 'JBSWY3DPEHPK3PXP';
 mkdirSync(OUT, { recursive: true });
@@ -116,6 +117,13 @@ async function session(name, port, scenario, scheme = 'light') {
             writeFileSync(join(OUT, file), Buffer.from(data, 'base64'));
             console.log(`  ✓ ${file}  (${await page.url()})`);
         },
+        /** Suit le lien dont le texte contient `text` (navigation Inertia). */
+        async follow(text) {
+            await send('Runtime.evaluate', {
+                expression: `[...document.querySelectorAll('a')].find((a) => a.textContent.includes(${JSON.stringify(text)}))?.click()`,
+            });
+            await sleep(3500);
+        },
         async login(email, withTotp = false) {
             await page.go('/login');
             await page.fill('#email', email);
@@ -146,6 +154,7 @@ async function session(name, port, scenario, scheme = 'light') {
     }
 }
 
+if (SET === 'socle') {
 await session('patient', 9331, async (p) => {
     await p.login('patient@demo.medlink.tn');
     await p.go('/patient');
@@ -197,3 +206,34 @@ await session(
     },
     'dark',
 );
+}
+
+if (SET === 'referentiel') {
+    await session('referentiel', 9336, async (p) => {
+        await p.login('admin.sousse@demo.medlink.tn', true);
+        await p.go('/administratif');
+        await p.shot('accueil-administratif-referentiel.png');
+        await p.go('/administratif/referentiel/cliniques');
+        await p.shot('referentiel-cliniques.png');
+        await p.follow('Modifier');
+        await p.shot('referentiel-clinique-fermetures.png');
+        await p.go('/administratif/referentiel/specialites');
+        await p.shot('referentiel-specialites.png');
+        await p.go('/administratif/referentiel/praticiens');
+        await p.shot('referentiel-praticiens.png');
+        await p.follow('Ben Ali');
+        await p.shot('referentiel-fiche-praticien.png');
+    });
+
+    await sleep(31000); // un code TOTP ne sert qu'une fois
+    await session(
+        'referentiel-sombre',
+        9337,
+        async (p) => {
+            await p.login('admin.sfax@demo.medlink.tn', true);
+            await p.go('/administratif/referentiel/praticiens');
+            await p.shot('referentiel-praticiens-sombre.png');
+        },
+        'dark',
+    );
+}

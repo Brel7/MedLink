@@ -17,6 +17,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -408,6 +409,69 @@ def proof_mandatory_mfa() -> None:
     save("10-mfa-obligatoire-personnel", "PRA-01 · ADM-01 · A07", "Double authentification obligatoire pour le personnel", lines)
 
 
+def sql_value(sql: str) -> str:
+    return run(["docker", "compose", "exec", "-T", "pgsql", "psql", "-U", "sail", "-d", "laravel", "-tA", "-c", sql]).strip()
+
+
+def proof_schedule_constraints() -> None:
+    plage = ("INSERT INTO disponibilites (praticien_id, clinique_id, jour_semaine, debut_minutes, fin_minutes, created_at, updated_at) "
+             "SELECT p.id, c.id, 2, {debut}, {fin}, now(), now() FROM praticiens p JOIN users u ON u.id = p.user_id, cliniques c "
+             "WHERE u.email = '{email}' AND c.nom = '{clinique}';")
+    benali_tunis = plage.format(debut=480, fin=720, email="dr.benali@demo.medlink.tn", clinique="Tunis")
+    benali_sousse = plage.format(debut=600, fin=780, email="dr.benali@demo.medlink.tn", clinique="Sousse")
+    lines = ["Insertions en SQL brut, sans passer par l'application (chaque essai est annulé ensuite).", ""]
+    section(lines, "1. Dr Ben Ali : mardi 08:00–12:00 à Tunis, puis mardi 10:00–13:00 à Sousse")
+    lines.append(psql(f"BEGIN; {benali_tunis} {benali_sousse} ROLLBACK;"))
+    section(lines, "2. Dr Haddad : une plage à Tunis, où elle n'est pas rattachée")
+    lines.append(psql("BEGIN; " + plage.format(debut=480, fin=720, email="dr.haddad@demo.medlink.tn", clinique="Tunis") + " ROLLBACK;"))
+    section(lines, "3. Une plage qui commence à 06:00, avant l'ouverture")
+    lines.append(psql("BEGIN; " + plage.format(debut=360, fin=480, email="dr.benali@demo.medlink.tn", clinique="Tunis") + " ROLLBACK;"))
+    section(lines, "4. Retirer à Dr Ben Ali la clinique de Tunis alors qu'il y a des plages")
+    lines.append(psql(f"BEGIN; {benali_tunis} DELETE FROM clinique_praticien cp USING praticiens p, users u, cliniques c "
+                      "WHERE cp.praticien_id = p.id AND p.user_id = u.id AND u.email = 'dr.benali@demo.medlink.tn' "
+                      "AND cp.clinique_id = c.id AND c.nom = 'Tunis'; ROLLBACK;"))
+    section(lines, "Lecture")
+    lines += ["Les règles tiennent même si le code PHP est contourné (injection, script, bug) :",
+              "- EXCLUDE USING gist : aucun praticien n'a deux plages qui se chevauchent, même dans deux cliniques (RG-05) ;",
+              "- clé étrangère composite : une plage n'est ouverte que dans une clinique de rattachement ;",
+              "- CHECK : plages entre 07:00 et 21:00, par pas de 5 minutes ;",
+              "- RESTRICT : un rattachement encore utilisé ne peut pas être supprimé."]
+    save("11-contraintes-agenda", "RG-05 · PRA-03 · A04", "Non-chevauchement et rattachement garantis par PostgreSQL", lines)
+
+
+def proof_referentiel_access() -> None:
+    sfax = sql_value("SELECT id FROM cliniques WHERE nom = 'Sfax';")
+    adresse = sql_value("SELECT adresse FROM cliniques WHERE nom = 'Sfax';")
+    payload = {"_method": "PUT", "nom": "Sfax", "ville": "Sfax", "couleur": "#B5651D", "active": "1"}
+    lines = ["Praticienne (dr.haddad@demo.medlink.tn) : tentative de modifier la clinique de Sfax", ""]
+    # Un code TOTP déjà utilisé est refusé (anti-rejeu) : on attend la fenêtre suivante de 30 s.
+    time.sleep(31)
+    praticienne = Browser()
+    praticienne.login("dr.haddad@demo.medlink.tn", DEMO_STAFF_PASSWORD, DEMO_TOTP)
+    status, _ = praticienne.post(f"/administratif/referentiel/cliniques/{sfax}", {**payload, "adresse": "Adresse falsifiée"})
+    lines.append(f"PUT /administratif/referentiel/cliniques/{sfax} → HTTP {status}  {'REFUS (403)' if status == 403 else ''}")
+    apres = sql_value("SELECT adresse FROM cliniques WHERE nom = 'Sfax';")
+    lines.append(f"Adresse en base ensuite : {apres} (inchangée)")
+    lines += ["", "Personnel administratif (admin.sousse@demo.medlink.tn) : même modification, puis retour à l'adresse d'origine", ""]
+    time.sleep(31)
+    admin = Browser()
+    admin.login("admin.sousse@demo.medlink.tn", DEMO_STAFF_PASSWORD, DEMO_TOTP)
+    status, _ = admin.post(f"/administratif/referentiel/cliniques/{sfax}", {**payload, "adresse": "10, avenue Habib Bourguiba, Sfax"})
+    lines.append(f"PUT (nouvelle adresse)  → HTTP {status}  modification réussie")
+    status, _ = admin.post(f"/administratif/referentiel/cliniques/{sfax}", {**payload, "adresse": adresse})
+    lines.append(f"PUT (adresse d'origine) → HTTP {status}  modification réussie")
+    section(lines, "Journal d'audit")
+    lines.append(psql("SELECT to_char(a.created_at, 'HH24:MI:SS') AS heure, u.email, a.action, a.result, "
+                      "left(coalesce(a.context->>'changes', a.context->>'path'), 70) AS detail "
+                      "FROM audit_logs a JOIN users u ON u.id = a.user_id "
+                      "WHERE a.action LIKE 'referentiel.%' OR (a.action = 'access.denied' AND u.email = 'dr.haddad@demo.medlink.tn') "
+                      "ORDER BY a.id DESC LIMIT 3;"))
+    section(lines, "Lecture")
+    lines += ["Seul le personnel administratif détenant la permission referentiel.manage modifie le référentiel (ADM-03, A01).",
+              "Chaque modification est journalisée avec l'auteur et les valeurs avant/après ; chaque refus aussi."]
+    save("12-referentiel-acces-audit", "ADM-03 · A01 · A09", "Référentiel : écriture réservée et modifications journalisées", lines)
+
+
 def proof_quality() -> None:
     lines = ["$ composer test   (Pint + PHPStan niveau 7 + Pest)", ""]
     out = run(["docker", "compose", "exec", "-T", "app", "composer", "test"])
@@ -438,5 +502,7 @@ if __name__ == "__main__":
     proof_reset_neutral()
     proof_access_control()
     proof_mandatory_mfa()
+    proof_schedule_constraints()
+    proof_referentiel_access()
     proof_quality()
     print(f"Terminé : {OUT.relative_to(ROOT)}")

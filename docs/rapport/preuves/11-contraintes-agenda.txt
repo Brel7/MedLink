@@ -1,0 +1,36 @@
+Insertions en SQL brut, sans passer par l'application (chaque essai est annulé ensuite).
+
+
+### 1. Dr Ben Ali : mardi 08:00–12:00 à Tunis, puis mardi 10:00–13:00 à Sousse
+
+BEGIN
+INSERT 0 1
+ERROR:  conflicting key value violates exclusion constraint "disponibilites_no_overlap"
+DETAIL:  Key (praticien_id, jour_semaine, int4range(debut_minutes::integer, fin_minutes::integer))=(1, 2, [600,780)) conflicts with existing key (praticien_id, jour_semaine, int4range(debut_minutes::integer, fin_minutes::integer))=(1, 2, [480,720)).
+
+### 2. Dr Haddad : une plage à Tunis, où elle n'est pas rattachée
+
+BEGIN
+ERROR:  insert or update on table "disponibilites" violates foreign key constraint "disponibilites_praticien_id_clinique_id_foreign"
+DETAIL:  Key (praticien_id, clinique_id)=(2, 1) is not present in table "clinique_praticien".
+
+### 3. Une plage qui commence à 06:00, avant l'ouverture
+
+BEGIN
+ERROR:  new row for relation "disponibilites" violates check constraint "disponibilites_bornes_check"
+DETAIL:  Failing row contains (4, 1, 1, 2, 360, 480, 2026-10-09 21:05:54+00, 2026-10-09 21:05:54+00).
+
+### 4. Retirer à Dr Ben Ali la clinique de Tunis alors qu'il y a des plages
+
+BEGIN
+INSERT 0 1
+ERROR:  update or delete on table "clinique_praticien" violates RESTRICT setting of foreign key constraint "disponibilites_praticien_id_clinique_id_foreign" on table "disponibilites"
+DETAIL:  Key (praticien_id, clinique_id)=(1, 1) is referenced from table "disponibilites".
+
+### Lecture
+
+Les règles tiennent même si le code PHP est contourné (injection, script, bug) :
+- EXCLUDE USING gist : aucun praticien n'a deux plages qui se chevauchent, même dans deux cliniques (RG-05) ;
+- clé étrangère composite : une plage n'est ouverte que dans une clinique de rattachement ;
+- CHECK : plages entre 07:00 et 21:00, par pas de 5 minutes ;
+- RESTRICT : un rattachement encore utilisé ne peut pas être supprimé.

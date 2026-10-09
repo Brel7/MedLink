@@ -42,3 +42,7 @@ yarn-error.log
 /boost.json
 /opencode.json
 /opencode.jsonc
+
+# Profils Chrome temporaires des scripts de captures
+.profile-*/
+__pycache__/
