@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Referentiel\CliniqueController;
 use App\Http\Controllers\Referentiel\FermetureController;
+use App\Http\Controllers\Referentiel\PraticienController;
 use App\Http\Controllers\Referentiel\SpecialiteController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,4 +21,8 @@ Route::middleware(['role:administratif', 'permission:referentiel.manage'])
         Route::get('specialites', [SpecialiteController::class, 'index'])->name('specialites.index');
         Route::post('specialites', [SpecialiteController::class, 'store'])->name('specialites.store');
         Route::put('specialites/{specialite}', [SpecialiteController::class, 'update'])->name('specialites.update');
+
+        Route::get('praticiens', [PraticienController::class, 'index'])->name('praticiens.index');
+        Route::get('praticiens/{user}', [PraticienController::class, 'edit'])->name('praticiens.edit');
+        Route::put('praticiens/{user}', [PraticienController::class, 'update'])->name('praticiens.update');
     });
