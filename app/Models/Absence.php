@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Carbon\CarbonImmutable;
 use Database\Factories\AbsenceFactory;
+use DateTimeInterface;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -27,9 +29,32 @@ class Absence extends Model
 
     protected $fillable = ['praticien_id', 'clinique_id', 'debut', 'fin'];
 
-    protected function casts(): array
+    /** @return Attribute<CarbonImmutable|null, DateTimeInterface|string|null> */
+    protected function debut(): Attribute
     {
-        return ['debut' => 'immutable_datetime', 'fin' => 'immutable_datetime'];
+        return self::instant();
+    }
+
+    /** @return Attribute<CarbonImmutable|null, DateTimeInterface|string|null> */
+    protected function fin(): Attribute
+    {
+        return self::instant();
+    }
+
+    /**
+     * Instant absolu : une heure saisie à Tunis est convertie en UTC avant l'écriture. Sans cela,
+     * Laravel enregistrerait « 08:40 » sans décalage et PostgreSQL le lirait comme 08:40 UTC.
+     *
+     * @return Attribute<CarbonImmutable|null, DateTimeInterface|string|null>
+     */
+    private static function instant(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => $value === null ? null : CarbonImmutable::parse($value, 'UTC'),
+            set: fn (DateTimeInterface|string|null $value) => $value === null
+                ? null
+                : CarbonImmutable::parse($value)->utc()->format('Y-m-d H:i:sP'),
+        );
     }
 
     /** @return BelongsTo<Praticien, $this> */
