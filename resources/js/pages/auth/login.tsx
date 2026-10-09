@@ -3,7 +3,6 @@ import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
@@ -69,21 +68,10 @@ export default function Login({ status, canResetPassword }: Props) {
                                 <InputError message={errors.password} />
                             </div>
 
-                            <div className="flex items-center space-x-3">
-                                <Checkbox
-                                    id="remember"
-                                    name="remember"
-                                    tabIndex={3}
-                                />
-                                <Label htmlFor="remember">
-                                    Se souvenir de moi
-                                </Label>
-                            </div>
-
                             <Button
                                 type="submit"
                                 className="mt-4 w-full"
-                                tabIndex={4}
+                                tabIndex={3}
                                 disabled={processing}
                                 data-test="login-button"
                             >
@@ -91,6 +79,13 @@ export default function Login({ status, canResetPassword }: Props) {
                                 Se connecter
                             </Button>
                         </div>
+
+                        <p className="text-center text-sm text-muted-foreground">
+                            Première connexion ?{' '}
+                            <TextLink href="/activation" tabIndex={4}>
+                                Activer mon compte
+                            </TextLink>
+                        </p>
                     </>
                 )}
             </Form>
