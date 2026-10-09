@@ -1,6 +1,6 @@
 $ composer test   (Pint + PHPStan niveau 7 + Pest)
 
-    PASS   ......................................................... 181 files  
+    PASS   ......................................................... 182 files  
  [OK] No errors                                                                 
    PASS  Tests\Unit\Agenda\ExclusionViolationTest
    PASS  Tests\Unit\ExampleTest
@@ -12,6 +12,7 @@ $ composer test   (Pint + PHPStan niveau 7 + Pest)
    PASS  Tests\Feature\Agenda\AbsenceTest
    PASS  Tests\Feature\Agenda\AgendaAdministratifTest
    PASS  Tests\Feature\Agenda\AgendaTest
+   PASS  Tests\Feature\Agenda\DatabaseTimezoneTest
    PASS  Tests\Feature\Agenda\DisponibiliteTest
    PASS  Tests\Feature\Agenda\ReferentielSeederTest
    PASS  Tests\Feature\Agenda\SchemaConstraintsTest
@@ -42,8 +43,8 @@ $ composer test   (Pint + PHPStan niveau 7 + Pest)
    PASS  Tests\Feature\Settings\ProfileUpdateTest
    PASS  Tests\Feature\Settings\SecuritySettingsTest
    PASS  Tests\Feature\Settings\SecurityTest
-  Tests:    311 passed (1382 assertions)
-  Duration: 88.54s
+  Tests:    315 passed (1391 assertions)
+  Duration: 99.54s
 
 ### $ composer audit   (dépendances PHP)
 

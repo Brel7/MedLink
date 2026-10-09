@@ -91,3 +91,15 @@ Le personnel administratif gère les cliniques, les fermetures, les spécialité
 
 - **Plancher de trajet.** La base ne garantit qu'un plancher d'1 h ; le temps exact de chaque paire est vérifié par l'application. Une plage enregistrée avant l'allongement d'un temps de trajet n'est pas supprimée : elle est signalée au praticien.
 - **Pages d'erreur en local.** En développement (`APP_DEBUG=true`), Laravel affiche sa page de débogage. La page d'erreur MedLink, sans détail technique, s'affiche en production (`APP_DEBUG=false`).
+
+### Relecture de sécurité du sous-projet 2
+
+Une fois les trois lots terminés, un relecteur indépendant a relu toute la branche : code, contraintes de la base, droits, fuseaux horaires et écritures concurrentes. Il a vérifié un à un les cas limites prévus dans le plan (bord exact d'une absence, durée de spécialité allongée, clinique désactivée, praticien sans fiche, paramètres d'agenda forgés). Il n'a trouvé **aucune faille critique**. Trois points ont été corrigés, chacun avec un test qui échouait avant la correction :
+
+| #   | Point relevé                                                                                                                                                      | Gravité                | Correction                                           | Test                                                                                  |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| 1   | Une spécialité ne pouvait pas être désactivée depuis l'interface : une case décochée n'est pas envoyée par le navigateur, et le serveur la remettait à « active » | Importante             | Une case absente vaut « inactive »                   | `SpecialiteTest › deactivates a specialty when the unchecked box…`                    |
+| 2   | Un libellé ou une couleur envoyé sous forme de tableau (requête forgée) provoquait une erreur 500                                                                 | Importante (reclassée) | Erreur de validation au lieu d'une erreur 500        | `SpecialiteTest › rejects an array label…`, `CliniqueTest › rejects an array colour…` |
+| 3   | Le fuseau de la session PostgreSQL n'était pas fixé : sur un serveur réglé à l'heure de Tunis, les absences auraient été décalées d'une heure                     | Importante (reclassée) | Session PostgreSQL fixée à UTC dans la configuration | `DatabaseTimezoneTest`                                                                |
+
+Les remarques mineures sont consignées pour les sous-projets suivants : « aujourd'hui » calculé en UTC pour les fermetures, suppression d'une absence passée par requête directe, texte de la page 422 propre à l'agenda, etc.
