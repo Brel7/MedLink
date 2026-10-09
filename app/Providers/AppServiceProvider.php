@@ -37,14 +37,12 @@ class AppServiceProvider extends ServiceProvider
             app()->isProduction(),
         );
 
-        Password::defaults(fn (): ?Password => app()->isProduction()
-            ? Password::min(12)
-                ->mixedCase()
-                ->letters()
-                ->numbers()
-                ->symbols()
-                ->uncompromised()
-            : null,
-        );
+        // Politique MedLink (CDC §6.1) appliquée dans tous les environnements. Le contrôle des mots de
+        // passe compromis n'envoie qu'un préfixe de hash (k-anonymat) ; il est désactivé dans les tests.
+        Password::defaults(function (): Password {
+            $rule = Password::min(12)->mixedCase()->letters()->numbers()->symbols();
+
+            return config('medlink.password_uncompromised_check') ? $rule->uncompromised() : $rule;
+        });
     }
 }
