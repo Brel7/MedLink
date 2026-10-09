@@ -79,6 +79,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasOne(Patient::class);
     }
 
+    /**
+     * Fiche métier d'un compte praticien (spécialité, cliniques), complétée par l'administratif.
+     *
+     * @return HasOne<Praticien, $this>
+     */
+    public function praticien(): HasOne
+    {
+        return $this->hasOne(Praticien::class);
+    }
+
     /** Rôle principal : un utilisateur MedLink porte un seul rôle métier. */
     public function primaryRole(): ?Role
     {
