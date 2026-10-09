@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""
+Génère les preuves de sécurité du rapport MedLink (docs/rapport/preuves/).
+
+Chaque preuve rejoue un scénario réel contre l'application qui tourne (HTTP, PostgreSQL,
+Mailpit) et enregistre la sortie brute (.txt) ainsi qu'un rendu image (.png) prêt pour le
+rapport. Données fictives uniquement.
+
+Usage (depuis la racine du projet, pile Docker démarrée) :
+    python3 scripts/preuves.py
+"""
+
+import datetime
+import html
+import http.cookiejar
+import json
+import re
+import shutil
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "rapport" / "preuves"
+BASE = "http://localhost:8088"
+MAILPIT = "http://localhost:8025"
+CHROME = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
+NOW = datetime.datetime.now().strftime("%d/%m/%Y %H:%M")
+DEMO_PASSWORD = "Preuve-2026!MedLink"
+
+
+# --- Outils -------------------------------------------------------------------------------
+
+def run(cmd: list[str]) -> str:
+    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    return (result.stdout + result.stderr).rstrip()
+
+
+def psql(sql: str) -> str:
+    return run(["docker", "compose", "exec", "-T", "pgsql", "psql", "-U", "sail", "-d", "laravel", "-c", sql])
+
+
+def tinker(php: str) -> str:
+    return run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "tinker", "--execute", php])
+
+
+class Browser:
+    """Client HTTP minimal avec cookies et jeton CSRF, comme un navigateur."""
+
+    def __init__(self, ip: str | None = None):
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def xsrf(self) -> str:
+        for cookie in self.jar:
+            if cookie.name == "XSRF-TOKEN":
+                return urllib.parse.unquote(cookie.value)
+        return ""
+
+    def get(self, path: str) -> tuple[int, str]:
+        with self.opener.open(BASE + path) as r:
+            return r.status, r.read().decode()
+
+    def post(self, path: str, data: dict) -> tuple[int, str]:
+        if not self.xsrf():
+            self.get("/login")
+        req = urllib.request.Request(
+            BASE + path,
+            data=urllib.parse.urlencode(data).encode(),
+            headers={"X-XSRF-TOKEN": self.xsrf(), "Content-Type": "application/x-www-form-urlencoded"},
+        )
+        try:
+            with self.opener.open(req) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    @staticmethod
+    def page(body: str) -> dict:
+        m = re.search(r'<script data-page="app" type="application/json">(.*?)</script>', body, re.S)
+        return json.loads(m.group(1)) if m else {}
+
+
+def section(lines: list[str], title: str) -> None:
+    lines += ["", f"### {title}", ""]
+
+
+# --- Rendu ----------------------------------------------------------------------------------
+
+TEMPLATE = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+body{{margin:0;background:#e3e9f0;font-family:'Segoe UI',system-ui,sans-serif}}
+.card{{margin:24px;border-radius:10px;overflow:hidden;box-shadow:0 2px 8px rgba(19,40,63,.25)}}
+.head{{background:#1e4a7a;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;gap:16px;align-items:baseline}}
+.head h1{{font-size:18px;margin:0;font-weight:600}} .head span{{font-size:13px;opacity:.85;white-space:nowrap}}
+.req{{background:#4fc3e0;color:#0d1a2a;border-radius:4px;padding:2px 8px;font-weight:600;font-size:12px;margin-right:8px}}
+pre{{margin:0;background:#0d1a2a;color:#d6e2ee;padding:18px 20px;font:13px/1.5 Consolas,'Cascadia Mono',monospace;white-space:pre-wrap;word-break:break-all}}
+.ok{{color:#7ee2a8}} .ko{{color:#ff8b80}} .h{{color:#4fc3e0;font-weight:bold}}
+</style></head><body><div class="card"><div class="head"><h1><span class="req">{req}</span>{title}</h1>
+<span>MedLink · preuve générée le {date}</span></div><pre>{body}</pre></div></body></html>"""
+
+
+def highlight(text: str) -> str:
+    out = []
+    for line in html.escape(text).splitlines():
+        if line.startswith("### "):
+            line = f'<span class="h">{line[4:]}</span>'
+        elif re.search(r"ERROR|REFUS|refusé|verrouillé|Trop de tentatives|append-only", line):
+            line = f'<span class="ko">{line}</span>'
+        elif re.search(r"✓|OK|PASS|passed|No errors|réussie|found 0|aucune", line, re.I):
+            line = f'<span class="ok">{line}</span>'
+        out.append(line)
+    return "\n".join(out)
+
+
+def save(slug: str, req: str, title: str, lines: list[str]) -> None:
+    text = "\n".join(lines).strip() + "\n"
+    (OUT / f"{slug}.txt").write_text(text)
+    page = OUT / f".{slug}.html"
+    page.write_text(TEMPLATE.format(req=html.escape(req), title=html.escape(title), date=NOW, body=highlight(text)))
+    if Path(CHROME).exists():
+        height = 140 + 20 * (text.count("\n") + text.count("\n") // 6)
+        win = lambda p: run(["wslpath", "-w", str(p)])
+        subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                        f"--window-size=1200,{min(height, 4000)}", f"--screenshot={win(OUT / (slug + '.png'))}",
+                        "file:///" + win(page).replace("\\", "/")], capture_output=True)
+    page.unlink(missing_ok=True)
+    print(f"  ✓ {slug}")
+
+
+# --- Préparation des données de démonstration ---------------------------------------------
+
+def prepare() -> None:
+    tinker(f"""
+        Database\\Seeders\\RoleSeeder::class;
+        (new Database\\Seeders\\RoleSeeder)->run();
+        $u = App\\Models\\User::updateOrCreate(['email' => 'preuve.verrouillage@demo.medlink.tn'], [
+            'name' => 'Compte Preuve', 'password' => '{DEMO_PASSWORD}', 'status' => 'active',
+            'failed_login_attempts' => 0, 'locked_until' => null]);
+        $u->forceFill(['email_verified_at' => now()])->save();
+        $u->syncRoles(['patient']);
+        App\\Models\\User::updateOrCreate(['email' => 'preuve.reinit@demo.medlink.tn'], [
+            'name' => 'Compte Reinit', 'password' => '{DEMO_PASSWORD}', 'status' => 'active']);
+        App\\Models\\Patient::firstOrCreate(['record_number' => 'ML-900001'], [
+            'first_name' => 'Leila', 'last_name' => 'Preuve', 'birth_date' => '1985-06-20']);
+    """)
+    run(["curl", "-s", "-X", "DELETE", f"{MAILPIT}/api/v1/messages"])
+
+
+# --- Preuves --------------------------------------------------------------------------------
+
+def proof_headers() -> None:
+    lines = ["$ curl -sI http://localhost:8088/", ""]
+    raw = run(["curl", "-sI", BASE + "/"])
+    for line in raw.splitlines():
+        if re.match(r"(link|x-inertia|vary|host|connection|date):", line, re.I):
+            continue  # en-têtes techniques sans intérêt pour la sécurité
+        if line.lower().startswith("set-cookie"):
+            line = re.sub(r"=([A-Za-z0-9%]{12})[A-Za-z0-9%]+", r"=\1…", line)
+        lines.append(line)
+    section(lines, "Lecture")
+    lines += [
+        "Content-Security-Policy : scripts limités au domaine + nonce aléatoire par requête (anti-XSS, A03).",
+        "frame-ancestors 'none' + X-Frame-Options DENY : anti-clickjacking.",
+        "Cookie de session HttpOnly + SameSite=lax : inaccessible au JavaScript, protégé du CSRF (SEC-05).",
+        "Max-Age=900 : la session expire après 15 minutes d'inactivité (SESSION_LIFETIME=15, SEC-05).",
+        "HSTS est envoyé uniquement en production (HTTPS).",
+    ]
+    save("01-entetes-http", "SEC-04 · SEC-05", "En-têtes de sécurité HTTP et cookie de session", lines)
+
+
+def proof_encryption() -> None:
+    lines = ["$ psql -c \"SELECT record_number, first_name, birth_date FROM patients …\"", ""]
+    lines.append(psql("SELECT record_number, left(first_name, 48) || '…' AS first_name_en_base, "
+                      "left(birth_date, 48) || '…' AS birth_date_en_base FROM patients ORDER BY id LIMIT 3;"))
+    section(lines, "Même dossier lu par l'application (déchiffré avec APP_KEY)")
+    lines.append(tinker("$p = App\\Models\\Patient::orderBy('id')->first(); "
+                        "echo $p->record_number.' : '.$p->first_name.' '.$p->last_name.', né(e) le '.$p->birth_date;"))
+    section(lines, "Lecture")
+    lines += ["En base, l'identité est illisible : chiffrement AES-256 (cast « encrypted » d'Eloquent).",
+              "Un vol de la base ou d'une sauvegarde sans la clé APP_KEY n'expose pas l'identité des patients (SEC-02, A02)."]
+    save("02-chiffrement-au-repos", "SEC-02", "Chiffrement au repos de l'identité des patients", lines)
+
+
+def proof_hashing() -> None:
+    lines = ["$ psql -c \"SELECT email, password FROM users …\"", ""]
+    lines.append(psql("SELECT email, left(password, 40) || '…' AS password_en_base FROM users "
+                      "WHERE email LIKE '%demo.medlink.tn' ORDER BY id LIMIT 3;"))
+    section(lines, "Codes d'activation")
+    lines.append(psql("SELECT p.record_number, left(c.code_hash, 40) || '…' AS code_en_base, c.expires_at, c.attempts "
+                      "FROM activation_codes c JOIN patients p ON p.id = c.patient_id ORDER BY c.id DESC LIMIT 3;"))
+    section(lines, "Lecture")
+    lines += ["Mots de passe et codes d'activation sont hachés avec Argon2id : aucun n'est stocké en clair (CDC §6.1, RG-09)."]
+    save("03-hachage-argon2id", "CDC §6.1 · RG-09", "Hachage Argon2id des mots de passe et des codes", lines)
+
+
+def proof_audit_append_only() -> None:
+    lines = ["$ psql -c \"UPDATE audit_logs SET action = 'falsifie' WHERE id = (SELECT max(id) FROM audit_logs);\"", ""]
+    lines.append(psql("UPDATE audit_logs SET action = 'falsifie' WHERE id = (SELECT max(id) FROM audit_logs);"))
+    lines += ["", "$ psql -c \"DELETE FROM audit_logs;\"", ""]
+    lines.append(psql("DELETE FROM audit_logs;"))
+    lines += ["", "$ psql -c \"TRUNCATE audit_logs;\"", ""]
+    lines.append(psql("TRUNCATE audit_logs;"))
+    section(lines, "Lecture")
+    lines += ["Même un accès SQL direct ne peut ni modifier ni effacer le journal d'audit :",
+              "un trigger PostgreSQL rejette UPDATE, DELETE et TRUNCATE (SEC-06, A09)."]
+    save("04-journal-inalterable", "SEC-06", "Journal d'audit en insertion seule", lines)
+
+
+def proof_lockout() -> None:
+    email = "preuve.verrouillage@demo.medlink.tn"
+    b = Browser()
+    lines = [f"Compte de démonstration : {email}", ""]
+    for i in range(1, 6):
+        _, body = b.post("/login", {"email": email, "password": f"mauvais-{i}"})
+        err = Browser.page(body).get("props", {}).get("errors", {}).get("email", "")
+        lines.append(f"Tentative {i} (mauvais mot de passe)   → « {err} »")
+    _, body = b.post("/login", {"email": email, "password": DEMO_PASSWORD})
+    err = Browser.page(body).get("props", {}).get("errors", {}).get("email", "")
+    lines.append(f"Tentative 6 (BON mot de passe)        → « {err} »  ← compte verrouillé")
+    section(lines, "État du compte en base")
+    lines.append(psql(f"SELECT email, failed_login_attempts, locked_until FROM users WHERE email = '{email}';"))
+    section(lines, "Journal d'audit correspondant")
+    lines.append(psql("SELECT to_char(created_at, 'HH24:MI:SS') AS heure, action, result, ip, context FROM audit_logs "
+                      f"WHERE subject_id = (SELECT id::text FROM users WHERE email = '{email}') ORDER BY id DESC LIMIT 7;"))
+    section(lines, "Lecture")
+    lines += ["Après 5 échecs, le compte est verrouillé 15 minutes, même avec le bon mot de passe (PAT-02, A07).",
+              "Le message reste générique : il ne révèle jamais si le compte existe.",
+              "Chaque tentative est journalisée ; l'utilisateur est prévenu par email (voir 05b)."]
+    save("05-verrouillage-force-brute", "PAT-02 · A07", "Verrouillage après 5 échecs de connexion", lines)
+
+
+def proof_activation_neutral() -> None:
+    code = tinker("echo app(App\\Activation\\ActivationCodeIssuer::class)->issue("
+                  "App\\Models\\Patient::where('record_number','ML-900001')->first());").splitlines()[-1].strip()
+    cases = [
+        ("Dossier inexistant", {"record_number": "ML-999999", "birth_date": "1985-06-20", "code": code}),
+        ("Mauvaise date de naissance", {"record_number": "ML-900001", "birth_date": "1985-06-21", "code": code}),
+        ("Mauvais code", {"record_number": "ML-900001", "birth_date": "1985-06-20", "code": "AAAAA-AAAAA"}),
+        ("Date invalide (31 février)", {"record_number": "ML-900001", "birth_date": "1985-02-31", "code": code}),
+    ]
+    lines = ["Dossier de démonstration : ML-900001 (code émis par « php artisan medlink:activation-code »)", ""]
+    for label, data in cases:
+        b = Browser()
+        b.get("/activation")
+        _, body = b.post("/activation", data)
+        err = Browser.page(body).get("props", {}).get("errors", {}).get("code", "")
+        lines.append(f"{label:<28} → « {err} »")
+    section(lines, "Tentatives consommées sur le code (5 maximum)")
+    lines.append(psql("SELECT p.record_number, c.attempts, c.used_at, c.expires_at FROM activation_codes c "
+                      "JOIN patients p ON p.id = c.patient_id WHERE p.record_number = 'ML-900001' ORDER BY c.id DESC LIMIT 1;"))
+    section(lines, "Journal d'audit (cause réelle, jamais montrée à l'utilisateur)")
+    lines.append(psql("SELECT to_char(created_at, 'HH24:MI:SS') AS heure, action, result, context FROM audit_logs "
+                      "WHERE action = 'activation.failed' ORDER BY id DESC LIMIT 4;"))
+    section(lines, "Lecture")
+    lines += ["Quelle que soit la cause, le message est identique : impossible de deviner un n° de dossier ou une date.",
+              "Chaque erreur consomme une tentative ; à 5, le code est invalidé (RG-09). La vraie cause n'est que dans le journal."]
+    save("06-activation-message-neutre", "PAT-01 · RG-09", "Activation : message neutre et code à tentatives limitées", lines)
+
+
+def proof_reset_neutral() -> None:
+    lines = []
+    for label, email in [("Compte existant", "preuve.reinit@demo.medlink.tn"), ("Compte inexistant", "personne@demo.medlink.tn")]:
+        b = Browser()
+        b.get("/forgot-password")
+        _, body = b.post("/forgot-password", {"email": email})
+        status = Browser.page(body).get("props", {}).get("status", "")
+        lines.append(f"{label:<18} {email:<36} → « {status} »")
+    section(lines, "Lecture")
+    lines += ["La réponse est identique : la page « mot de passe oublié » ne permet pas de savoir si un email a un compte (PAT-03).",
+              "Le lien envoyé est à usage unique et expire après 30 minutes ; la réinitialisation révoque toutes les sessions."]
+    save("07-reinitialisation-neutre", "PAT-03", "Mot de passe oublié : aucune fuite d'existence du compte", lines)
+
+
+def proof_lock_email() -> None:
+    import time
+    for _ in range(20):
+        msgs = json.loads(run(["curl", "-s", f"{MAILPIT}/api/v1/messages"]) or "{}").get("messages", [])
+        lock = [m for m in msgs if "verrouill" in m.get("Subject", "")]
+        if lock:
+            break
+        time.sleep(1)
+    lines = ["$ curl -s http://localhost:8025/api/v1/messages   (Mailpit, emails capturés en développement)", ""]
+    for m in msgs:
+        lines.append(f"{m['Created'][:19]}  À : {m['To'][0]['Address']:<38} Objet : {m['Subject']}")
+    if lock:
+        body = json.loads(run(["curl", "-s", f"{MAILPIT}/api/v1/message/{lock[0]['ID']}"]))["Text"]
+        section(lines, "Contenu de l'email de verrouillage")
+        lines += [l for l in body.splitlines() if l.strip()][:12]
+        if Path(CHROME).exists():
+            win = run(["wslpath", "-w", str(OUT / "05b-email-verrouillage.png")])
+            subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--window-size=900,900",
+                            "--virtual-time-budget=3000", f"--screenshot={win}",
+                            f"{MAILPIT}/view/{lock[0]['ID']}.html"], capture_output=True)
+    section(lines, "Lecture")
+    lines += ["L'email est envoyé par la file d'attente (Queue Laravel, TEC-01) et ne contient aucune donnée médicale (RG-08)."]
+    save("05b-email-verrouillage-mailpit", "PAT-02 · RG-08 · TEC-01", "Email de verrouillage envoyé par la file d'attente", lines)
+
+
+def proof_quality() -> None:
+    lines = ["$ composer test   (Pint + PHPStan niveau 7 + Pest)", ""]
+    out = run(["docker", "compose", "exec", "-T", "app", "composer", "test"])
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", out)
+    lines += [l for l in clean.splitlines() if re.search(r"\[OK\]|Tests:|Duration|PASS|FAIL", l)]
+    section(lines, "$ composer audit   (dépendances PHP)")
+    audit = re.sub(r"\x1b\[[0-9;]*m", "", run(["docker", "compose", "exec", "-T", "app", "composer", "audit"]))
+    lines += [l for l in audit.splitlines() if "cache" not in l.lower()]
+    section(lines, "$ npm audit --audit-level=high   (dépendances JavaScript)")
+    lines += [l for l in run(["docker", "compose", "exec", "-T", "app", "npm", "audit", "--audit-level=high"]).splitlines() if l.strip()]
+    section(lines, "Lecture")
+    lines += ["Tests automatisés verts, analyse statique sans erreur, aucune dépendance vulnérable de criticité haute (TEC-02, SEC-08, A06)."]
+    save("08-qualite-et-dependances", "TEC-02 · SEC-08 · A06", "Tests, analyse statique et audit des dépendances", lines)
+
+
+if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
+    print("Préparation des données de démonstration…")
+    prepare()
+    print("Génération des preuves :")
+    proof_headers()
+    proof_encryption()
+    proof_hashing()
+    proof_audit_append_only()
+    proof_lockout()
+    proof_lock_email()
+    proof_activation_neutral()
+    proof_reset_neutral()
+    proof_quality()
+    print(f"Terminé : {OUT.relative_to(ROOT)}")

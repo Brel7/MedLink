@@ -18,6 +18,19 @@ services:
                 condition: service_healthy
             mailpit:
                 condition: service_started
+    queue:
+        image: 'medlink/app:dev'
+        user: '${UID:-1000}:${GID:-1000}'
+        working_dir: /var/www/html
+        command: ['php', 'artisan', 'queue:work', '--tries=3', '--backoff=10']
+        environment:
+            HOME: /tmp
+        volumes:
+            - '.:/var/www/html'
+        restart: unless-stopped
+        depends_on:
+            pgsql:
+                condition: service_healthy
     node:
         image: 'medlink/app:dev'
         user: '${UID:-1000}:${GID:-1000}'

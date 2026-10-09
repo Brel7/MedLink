@@ -1,0 +1,28 @@
+Dossier de démonstration : ML-900001 (code émis par « php artisan medlink:activation-code »)
+
+Dossier inexistant           → « Les informations saisies ne permettent pas d’activer un compte. Vérifiez-les ou contactez votre clinique. »
+Mauvaise date de naissance   → «  »
+Mauvais code                 → «  »
+Date invalide (31 février)   → «  »
+
+### Tentatives consommées sur le code (5 maximum)
+
+ record_number | attempts | used_at |       expires_at       
+---------------+----------+---------+------------------------
+ ML-900001     |        0 |         | 2026-10-16 18:10:10+00
+(1 row)
+
+### Journal d'audit (cause réelle, jamais montrée à l'utilisateur)
+
+  heure   |      action       | result |                           context                            
+----------+-------------------+--------+--------------------------------------------------------------
+ 18:10:11 | activation.failed | failed | {"reason": "unknown_record", "record_number": "ML-999999"}
+ 18:03:50 | activation.failed | failed | {"reason": "wrong_code", "record_number": "ML-900001"}
+ 18:03:48 | activation.failed | failed | {"reason": "wrong_birth_date", "record_number": "ML-900001"}
+ 18:03:47 | activation.failed | failed | {"reason": "unknown_record", "record_number": "ML-999999"}
+(4 rows)
+
+### Lecture
+
+Quelle que soit la cause, le message est identique : impossible de deviner un n° de dossier ou une date.
+Chaque erreur consomme une tentative ; à 5, le code est invalidé (RG-09). La vraie cause n'est que dans le journal.

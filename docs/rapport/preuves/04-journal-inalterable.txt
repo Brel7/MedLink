@@ -1,0 +1,19 @@
+$ psql -c "UPDATE audit_logs SET action = 'falsifie' WHERE id = (SELECT max(id) FROM audit_logs);"
+
+ERROR:  audit_logs is append-only
+CONTEXT:  PL/pgSQL function audit_logs_append_only() line 3 at RAISE
+
+$ psql -c "DELETE FROM audit_logs;"
+
+ERROR:  audit_logs is append-only
+CONTEXT:  PL/pgSQL function audit_logs_append_only() line 3 at RAISE
+
+$ psql -c "TRUNCATE audit_logs;"
+
+ERROR:  audit_logs is append-only
+CONTEXT:  PL/pgSQL function audit_logs_append_only() line 3 at RAISE
+
+### Lecture
+
+Même un accès SQL direct ne peut ni modifier ni effacer le journal d'audit :
+un trigger PostgreSQL rejette UPDATE, DELETE et TRUNCATE (SEC-06, A09).

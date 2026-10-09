@@ -1,0 +1,7 @@
+Compte existant    preuve.reinit@demo.medlink.tn        → « Si un compte correspond à cette adresse, un email a été envoyé. »
+Compte inexistant  personne@demo.medlink.tn             → « Si un compte correspond à cette adresse, un email a été envoyé. »
+
+### Lecture
+
+La réponse est identique : la page « mot de passe oublié » ne permet pas de savoir si un email a un compte (PAT-03).
+Le lien envoyé est à usage unique et expire après 30 minutes ; la réinitialisation révoque toutes les sessions.

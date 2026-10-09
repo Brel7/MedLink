@@ -1,0 +1,17 @@
+$ psql -c "SELECT record_number, first_name, birth_date FROM patients …"
+
+ record_number |                first_name_en_base                 |                birth_date_en_base                 
+---------------+---------------------------------------------------+---------------------------------------------------
+ ML-000101     | eyJpdiI6IkpWV3pPSzExcWp6UnpGZnBFaXg2S1E9PSIsInZh… | eyJpdiI6IndGWHVZQkNLRERuYWNtSWsvcGI4dHc9PSIsInZh…
+ ML-000102     | eyJpdiI6IlZFaUtXMUEzdk91Q0pyM3Fxc0k1YUE9PSIsInZh… | eyJpdiI6Ind5RXBoazhlSk16K1V2VTJOSERoWmc9PSIsInZh…
+ ML-000103     | eyJpdiI6IkpzV2h0czVIMGZXRnJwQVh1MTROZXc9PSIsInZh… | eyJpdiI6IkFQQkNtdVRJOE5NMDNUbkNLVjlpU3c9PSIsInZh…
+(3 rows)
+
+### Même dossier lu par l'application (déchiffré avec APP_KEY)
+
+ML-000101 : Amel Ben Salah, né(e) le 1988-03-12
+
+### Lecture
+
+En base, l'identité est illisible : chiffrement AES-256 (cast « encrypted » d'Eloquent).
+Un vol de la base ou d'une sauvegarde sans la clé APP_KEY n'expose pas l'identité des patients (SEC-02, A02).
