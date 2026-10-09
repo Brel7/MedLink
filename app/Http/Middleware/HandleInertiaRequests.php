@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -38,8 +39,9 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            // Minimisation (INPDP) : seuls les champs utiles à l'interface quittent le serveur.
             'auth' => [
-                'user' => $request->user(),
+                'user' => $this->sharedUser($request->user()),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             // Minuterie de la modale d'expiration (SEC-05).
@@ -47,6 +49,29 @@ class HandleInertiaRequests extends Middleware
                 'idleSeconds' => (int) config('session.lifetime') * 60,
                 'warningSeconds' => config('medlink.session.warning_seconds'),
             ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function sharedUser(?User $user): ?array
+    {
+        if ($user === null) {
+            return null;
+        }
+
+        $role = $user->primaryRole();
+
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'email_verified_at' => $user->email_verified_at?->toIso8601String(),
+            'two_factor_enabled' => $user->two_factor_confirmed_at !== null,
+            'role' => $role?->value,
+            'roleLabel' => $role?->label(),
+            'requiresMfa' => $role?->requiresMfa() ?? false,
         ];
     }
 }

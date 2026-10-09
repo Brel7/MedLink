@@ -1,5 +1,5 @@
-import { Link } from '@inertiajs/react';
-import { LayoutGrid } from 'lucide-react';
+import { Link, usePage } from '@inertiajs/react';
+import { UserCog } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
@@ -13,20 +13,35 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
+import { homeIcon, roleModules } from '@/lib/role-navigation';
+import type { RoleName } from '@/lib/role-navigation';
 import { dashboard } from '@/routes';
+import { edit as editProfile } from '@/routes/profile';
 import type { NavItem } from '@/types';
 
-const mainNavItems: NavItem[] = [
-    {
-        title: 'Tableau de bord',
-        href: dashboard(),
-        icon: LayoutGrid,
-    },
-];
+function navigationFor(role: RoleName | null): NavItem[] {
+    return [
+        { title: 'Accueil', href: dashboard(), icon: homeIcon },
+        ...(role
+            ? roleModules[role].map((module) => ({
+                  title: module.title,
+                  href: dashboard(),
+                  icon: module.icon,
+                  disabled: true,
+              }))
+            : []),
+        { title: 'Profil et sécurité', href: editProfile(), icon: UserCog },
+    ];
+}
 
 const footerNavItems: NavItem[] = [];
 
 export function AppSidebar() {
+    const { auth } = usePage().props;
+    const mainNavItems = navigationFor(
+        (auth.user?.role as RoleName | null) ?? null,
+    );
+
     return (
         <Sidebar collapsible="icon" variant="inset">
             <SidebarHeader>

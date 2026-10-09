@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\Role;
 use App\Http\Controllers\Activation\CreateAccountController;
 use App\Http\Controllers\Activation\VerifyCodeController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Security\ForcedPasswordController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -25,8 +28,24 @@ Route::middleware('guest')->prefix('activation')->name('activation.')->group(fun
 // Prolonge l'inactivité depuis la modale d'expiration ; ne prolonge pas la durée absolue de 8 h.
 Route::post('session/ping', fn () => response()->noContent())->middleware('auth')->name('session.ping');
 
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'dashboard')->name('dashboard');
+// Remplacement obligatoire d'un mot de passe temporaire.
+Route::middleware(['auth', 'verified'])->prefix('securite')->name('security.')->group(function () {
+    Route::get('mot-de-passe-obligatoire', [ForcedPasswordController::class, 'show'])->name('password.forced');
+    Route::put('mot-de-passe-obligatoire', [ForcedPasswordController::class, 'update'])
+        ->middleware('throttle:6,1')
+        ->name('password.forced.update');
+});
+
+// Espaces par rôle (SEC-01) : authentification, email vérifié, mot de passe définitif, puis rôle.
+Route::middleware(['auth', 'verified', 'password.changed'])->group(function () {
+    Route::get('dashboard', [DashboardController::class, 'redirect'])->name('dashboard');
+
+    foreach (Role::cases() as $role) {
+        Route::get($role->value, [DashboardController::class, 'show'])
+            ->middleware("role:{$role->value}")
+            ->defaults('role', $role->value)
+            ->name($role->homeRoute());
+    }
 });
 
 require __DIR__.'/settings.php';

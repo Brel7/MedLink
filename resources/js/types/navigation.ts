@@ -11,4 +11,6 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: LucideIcon | null;
     isActive?: boolean;
+    /** Module pas encore livré : affiché grisé, non cliquable. */
+    disabled?: boolean;
 };
