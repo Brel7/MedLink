@@ -16,12 +16,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import AbsenceController from '@/actions/App/Http/Controllers/Agenda/AbsenceController';
+import { formatMoment } from '@/lib/dates';
 import { JOURS } from '@/types/agenda';
-import type { CliniqueOption, Plage } from '@/types/agenda';
+import type { AbsenceItem, CliniqueOption, Plage } from '@/types/agenda';
 
 type Props = {
     fiche: boolean;
     plages: Plage[];
+    absences: AbsenceItem[];
     cliniques: CliniqueOption[];
     dureeMinutes: number | null;
 };
@@ -224,9 +227,134 @@ function PlageCard({
     );
 }
 
+function Absences({
+    absences,
+    cliniques,
+}: {
+    absences: AbsenceItem[];
+    cliniques: CliniqueOption[];
+}) {
+    return (
+        <section aria-labelledby="absences" className="space-y-4 border-t pt-6">
+            <Heading
+                variant="small"
+                title="Absences"
+                description="Congés, formations, empêchements : vos créneaux disparaissent sur la période. Aucun motif n’est demandé."
+            />
+
+            {absences.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                    Aucune absence à venir.
+                </p>
+            ) : (
+                <ul className="divide-y rounded-lg border">
+                    {absences.map((absence) => (
+                        <li
+                            key={absence.id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-4 py-2"
+                        >
+                            <div className="text-sm">
+                                <p className="font-medium first-letter:uppercase">
+                                    Du {formatMoment(absence.debut)} au{' '}
+                                    {formatMoment(absence.fin)}
+                                </p>
+                                <p className="text-muted-foreground">
+                                    {absence.cliniqueNom ??
+                                        'Toutes vos cliniques'}
+                                </p>
+                            </div>
+                            <Form
+                                {...AbsenceController.destroy.form(absence.id)}
+                                options={{ preserveScroll: true }}
+                                onBefore={() =>
+                                    window.confirm('Supprimer cette absence ?')
+                                }
+                            >
+                                {({ processing }) => (
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        disabled={processing}
+                                    >
+                                        Supprimer
+                                        <span className="sr-only">
+                                            {' '}
+                                            l’absence du{' '}
+                                            {formatMoment(absence.debut)}
+                                        </span>
+                                    </Button>
+                                )}
+                            </Form>
+                        </li>
+                    ))}
+                </ul>
+            )}
+
+            <Form
+                {...AbsenceController.store.form()}
+                options={{ preserveScroll: true }}
+                resetOnSuccess
+                className="grid max-w-3xl gap-4 sm:grid-cols-[1fr_1fr_1fr_auto] sm:items-end"
+            >
+                {({ errors, processing }) => (
+                    <>
+                        <div className="grid gap-2">
+                            <Label htmlFor="absence-debut">Du</Label>
+                            <Input
+                                id="absence-debut"
+                                name="debut"
+                                type="datetime-local"
+                                step={300}
+                                required
+                            />
+                        </div>
+                        <div className="grid gap-2">
+                            <Label htmlFor="absence-fin">Au</Label>
+                            <Input
+                                id="absence-fin"
+                                name="fin"
+                                type="datetime-local"
+                                step={300}
+                                required
+                            />
+                        </div>
+                        <div className="grid gap-2">
+                            <Label htmlFor="absence-clinique">Clinique</Label>
+                            <select
+                                id="absence-clinique"
+                                name="clinique_id"
+                                defaultValue=""
+                                className={selectClass}
+                            >
+                                <option value="">Toutes mes cliniques</option>
+                                {cliniques.map((clinique) => (
+                                    <option
+                                        key={clinique.id}
+                                        value={clinique.id}
+                                    >
+                                        {clinique.nom}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                        <Button disabled={processing}>Ajouter l’absence</Button>
+                        <InputError
+                            className="sm:col-span-4"
+                            message={
+                                errors.debut ?? errors.fin ?? errors.clinique_id
+                            }
+                        />
+                    </>
+                )}
+            </Form>
+        </section>
+    );
+}
+
 export default function Disponibilites({
     fiche,
     plages,
+    absences,
     cliniques,
     dureeMinutes,
 }: Props) {
@@ -297,6 +425,10 @@ export default function Disponibilites({
                             })}
                         </ol>
                     </section>
+                )}
+
+                {fiche && (
+                    <Absences absences={absences} cliniques={cliniques} />
                 )}
             </div>
         </>

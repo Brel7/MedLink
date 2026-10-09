@@ -22,3 +22,10 @@ export const JOURS: Record<number, string> = {
     6: 'Samedi',
     7: 'Dimanche',
 };
+
+export type AbsenceItem = {
+    id: number;
+    debut: string;
+    fin: string;
+    cliniqueNom: string | null;
+};

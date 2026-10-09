@@ -7,6 +7,7 @@ use App\Audit\ModelChanges;
 use App\Events\DisponibilitesModifiees;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Agenda\DisponibiliteRequest;
+use App\Models\Absence;
 use App\Models\Disponibilite;
 use App\Models\Praticien;
 use Closure;
@@ -30,6 +31,7 @@ class DisponibiliteController extends Controller
             'fiche' => false,
             'plages' => [],
             'cliniques' => [],
+            'absences' => [],
             'dureeMinutes' => null,
         ] : $this->props($fiche));
     }
@@ -75,6 +77,7 @@ class DisponibiliteController extends Controller
     private function props(Praticien $fiche): array
     {
         $duree = $fiche->specialite->duree_minutes;
+        $timezone = (string) config('medlink.agenda.timezone');
 
         return [
             'fiche' => true,
@@ -94,6 +97,17 @@ class DisponibiliteController extends Controller
                     'cliniqueActive' => $plage->clinique->active,
                     'couleur' => $plage->clinique->couleur,
                     'nbCreneaux' => intdiv($plage->fin_minutes - $plage->debut_minutes, $duree),
+                ]),
+            'absences' => $fiche->absences()
+                ->where('fin', '>', now()->utc())
+                ->with('clinique')
+                ->orderBy('debut')
+                ->get()
+                ->map(fn (Absence $absence) => [
+                    'id' => $absence->id,
+                    'debut' => $absence->debut->setTimezone($timezone)->toIso8601String(),
+                    'fin' => $absence->fin->setTimezone($timezone)->toIso8601String(),
+                    'cliniqueNom' => $absence->clinique?->nom,
                 ]),
             'cliniques' => $fiche->cliniques()->where('active', true)->orderBy('nom')->get(['cliniques.id', 'nom', 'couleur'])
                 ->map(fn ($clinique) => $clinique->only(['id', 'nom', 'couleur'])),
