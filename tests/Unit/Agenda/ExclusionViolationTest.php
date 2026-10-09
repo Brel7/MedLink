@@ -7,7 +7,7 @@ function queryException(string $sqlState): QueryException
 {
     $pdo = new PDOException("SQLSTATE[{$sqlState}]: violation");
     $pdo->errorInfo = [$sqlState, 7, 'violation'];
-    (fn () => $this->code = $sqlState)->call($pdo);
+    (new ReflectionProperty(Exception::class, 'code'))->setValue($pdo, $sqlState);
 
     return new QueryException('pgsql', 'insert into disponibilites', [], $pdo);
 }
