@@ -30,3 +30,23 @@ export type AbsenceItem = {
     fin: string;
     cliniqueNom: string | null;
 };
+
+export type AgendaClinique = {
+    id: number;
+    nom: string;
+    couleur: string;
+    active: boolean;
+};
+
+/** Agenda d'une semaine (à partir du lundi) ou d'un jour ; instants ISO en heure de Tunis. */
+export type Agenda = {
+    vue: 'semaine' | 'jour';
+    debut: string;
+    fin: string;
+    precedent: string | null;
+    suivant: string | null;
+    cliniques: AgendaClinique[];
+    creneaux: { debut: string; fin: string; cliniqueId: number }[];
+    absences: { debut: string; fin: string; cliniqueId: number | null }[];
+    fermetures: { date: string; cliniqueId: number; libelle: string }[];
+};

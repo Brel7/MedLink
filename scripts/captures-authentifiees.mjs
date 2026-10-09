@@ -1,5 +1,5 @@
 // Captures d’écran authentifiées via le Chrome DevTools Protocol. À lancer sous Windows (Node 22 + Chrome) :
-//   node scripts/captures-authentifiees.mjs <dossier-de-sortie> [socle|referentiel|disponibilites]
+//   node scripts/captures-authentifiees.mjs <dossier-de-sortie> [socle|referentiel|disponibilites|agenda]
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -258,5 +258,17 @@ if (SET === 'disponibilites') {
         await p.fill('#fin', '13:30');
         await p.press('Ajouter la plage');
         await p.shot('disponibilites-trajet-refuse.png');
+    });
+}
+
+if (SET === 'agenda') {
+    await session('agenda', 9339, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/agenda');
+        await p.shot('agenda-semaine.png');
+        await p.press('Sousse');
+        await p.shot('agenda-filtre-sans-sousse.png');
+        await p.go('/praticien/agenda?vue=jour');
+        await p.shot('agenda-jour.png');
     });
 }

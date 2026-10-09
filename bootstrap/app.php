@@ -77,7 +77,7 @@ return Application::configure(basePath: dirname(__DIR__))
             $status = $response->getStatusCode();
 
             if (config('app.debug') || $request->expectsJson()
-                || ! in_array($status, [403, 404, 419, 429, 500, 503], true)) {
+                || ! in_array($status, [403, 404, 419, 422, 429, 500, 503], true)) {
                 return $response;
             }
 
