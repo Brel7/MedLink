@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Agenda\AgendaPraticienController;
 use App\Http\Controllers\Referentiel\CliniqueController;
 use App\Http\Controllers\Referentiel\FermetureController;
 use App\Http\Controllers\Referentiel\PraticienController;
@@ -28,3 +29,8 @@ Route::middleware(['role:administratif', 'permission:referentiel.manage'])
         Route::get('praticiens/{user}', [PraticienController::class, 'edit'])->name('praticiens.edit');
         Route::put('praticiens/{user}', [PraticienController::class, 'update'])->name('praticiens.update');
     });
+
+// Agendas des praticiens en lecture seule (préparation de la saisie par le standard, sous-projet 3).
+Route::get('administratif/agendas', AgendaPraticienController::class)
+    ->middleware(['role:administratif', 'permission:agenda.view-any'])
+    ->name('administratif.agendas.show');
