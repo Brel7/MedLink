@@ -11,18 +11,6 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(fn () => $this->seed(RoleSeeder::class));
 
-function userWithRole(Role $role, array $attributes = []): User
-{
-    $user = User::factory()->create([
-        // Le personnel a déjà enrôlé sa MFA ici : la MFA forcée est testée à part (MfaTest).
-        'two_factor_confirmed_at' => $role->requiresMfa() ? now() : null,
-        ...$attributes,
-    ]);
-    $user->assignRole($role->value);
-
-    return $user;
-}
-
 dataset('roles', fn () => Role::cases());
 
 it('lets each role reach only its own space', function (Role $role) {

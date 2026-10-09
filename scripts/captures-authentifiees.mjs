@@ -1,5 +1,5 @@
-// Captures d’écran authentifiées (lot C) via le Chrome DevTools Protocol. À lancer sous Windows (Node 22 + Chrome) :
-//   node scripts/captures-authentifiees.mjs <dossier-de-sortie>
+// Captures d’écran authentifiées via le Chrome DevTools Protocol. À lancer sous Windows (Node 22 + Chrome) :
+//   node scripts/captures-authentifiees.mjs <dossier-de-sortie> [socle|referentiel|disponibilites|agenda]
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { join } from 'node:path';
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const BASE = 'http://localhost:8088';
 const OUT = process.argv[2];
+const SET = process.argv[3] ?? 'socle';
 const PASSWORD = 'Demo-MedLink-2026!';
 const SECRET = 'JBSWY3DPEHPK3PXP';
 mkdirSync(OUT, { recursive: true });
@@ -116,13 +117,36 @@ async function session(name, port, scenario, scheme = 'light') {
             writeFileSync(join(OUT, file), Buffer.from(data, 'base64'));
             console.log(`  ✓ ${file}  (${await page.url()})`);
         },
+        async eval(expression) {
+            return (
+                await send('Runtime.evaluate', {
+                    expression,
+                    returnByValue: true,
+                })
+            ).result.value;
+        },
+        /** Suit le lien dont le texte contient `text` (navigation Inertia). */
+        async follow(text) {
+            await send('Runtime.evaluate', {
+                expression: `[...document.querySelectorAll('a')].find((a) => a.textContent.includes(${JSON.stringify(text)}))?.click()`,
+            });
+            await sleep(3500);
+        },
+        /** Clique le bouton dont le texte contient `text`. */
+        async press(text) {
+            await send('Runtime.evaluate', {
+                expression: `[...document.querySelectorAll('button')].find((b) => b.textContent.includes(${JSON.stringify(text)}))?.click()`,
+            });
+            await sleep(2500);
+        },
         async login(email, withTotp = false) {
             await page.go('/login');
             await page.fill('#email', email);
             await page.fill('#password', PASSWORD);
             await page.submit();
             if (withTotp) {
-                await sleep(1000);
+                // Un code TOTP ne sert qu'une fois (anti-rejeu) : on attend une fenêtre de 30 s neuve.
+                await sleep(30000 - (Date.now() % 30000) + 1000);
                 await page.fill(
                     'input[name=code], input[autocomplete=one-time-code]',
                     totp(SECRET),
@@ -146,54 +170,141 @@ async function session(name, port, scenario, scheme = 'light') {
     }
 }
 
-await session('patient', 9331, async (p) => {
-    await p.login('patient@demo.medlink.tn');
-    await p.go('/patient');
-    await p.shot('espace-patient.png');
-    await p.go('/settings/profile');
-    await p.shot('profil-lecture-seule.png');
-});
+if (SET === 'socle') {
+    await session('patient', 9331, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/patient');
+        await p.shot('espace-patient.png');
+        await p.go('/settings/profile');
+        await p.shot('profil-lecture-seule.png');
+    });
 
-await session('praticien', 9332, async (p) => {
-    await p.go('/login');
-    await p.fill('#email', 'dr.benali@demo.medlink.tn');
-    await p.fill('#password', PASSWORD);
-    await p.submit();
-    await p.shot('challenge-2fa.png');
-    await p.fill(
-        'input[name=code], input[autocomplete=one-time-code]',
-        totp(SECRET),
+    await session('praticien', 9332, async (p) => {
+        await p.go('/login');
+        await p.fill('#email', 'dr.benali@demo.medlink.tn');
+        await p.fill('#password', PASSWORD);
+        await p.submit();
+        await p.shot('challenge-2fa.png');
+        await p.fill(
+            'input[name=code], input[autocomplete=one-time-code]',
+            totp(SECRET),
+        );
+        await p.submit();
+        await p.shot('espace-praticien.png');
+        await p.go('/settings/security');
+        await p.fill('#password', PASSWORD);
+        await p.submit();
+        await p.shot('securite-compte-personnel.png');
+    });
+
+    await session('sans-mfa', 9333, async (p) => {
+        await p.login('praticien.sans-mfa@demo.medlink.tn');
+        await p.go('/praticien');
+        await p.fill('#password', PASSWORD);
+        await p.submit();
+        await p.shot('mfa-obligatoire.png');
+    });
+
+    await session('temporaire', 9334, async (p) => {
+        await p.login('admin.temporaire@demo.medlink.tn', true);
+        await p.go('/administratif');
+        await p.shot('mot-de-passe-temporaire.png');
+    });
+
+    await sleep(31000); // les comptes de démo partagent le secret TOTP : un code ne sert qu'une fois
+    await session(
+        'dsi',
+        9335,
+        async (p) => {
+            await p.login('dsi@demo.medlink.tn', true);
+            await p.go('/dsi');
+            await p.shot('espace-dsi-sombre.png');
+        },
+        'dark',
     );
-    await p.submit();
-    await p.shot('espace-praticien.png');
-    await p.go('/settings/security');
-    await p.fill('#password', PASSWORD);
-    await p.submit();
-    await p.shot('securite-compte-personnel.png');
-});
+}
 
-await session('sans-mfa', 9333, async (p) => {
-    await p.login('praticien.sans-mfa@demo.medlink.tn');
-    await p.go('/praticien');
-    await p.fill('#password', PASSWORD);
-    await p.submit();
-    await p.shot('mfa-obligatoire.png');
-});
+if (SET === 'referentiel') {
+    await session('referentiel', 9336, async (p) => {
+        await p.login('admin.sousse@demo.medlink.tn', true);
+        await p.go('/administratif');
+        await p.shot('accueil-administratif-referentiel.png');
+        await p.go('/administratif/referentiel/cliniques');
+        await p.shot('referentiel-cliniques.png');
+        await p.follow('Modifier');
+        await p.shot('referentiel-clinique-fermetures.png');
+        await p.go('/administratif/referentiel/specialites');
+        await p.shot('referentiel-specialites.png');
+        await p.go('/administratif/referentiel/praticiens');
+        await p.shot('referentiel-praticiens.png');
+        await p.follow('Ben Ali');
+        await p.shot('referentiel-fiche-praticien.png');
+    });
 
-await session('temporaire', 9334, async (p) => {
-    await p.login('admin.temporaire@demo.medlink.tn', true);
-    await p.go('/administratif');
-    await p.shot('mot-de-passe-temporaire.png');
-});
+    await sleep(31000); // un code TOTP ne sert qu'une fois
+    await session(
+        'referentiel-sombre',
+        9337,
+        async (p) => {
+            await p.login('admin.sfax@demo.medlink.tn', true);
+            await p.go('/administratif/referentiel/praticiens');
+            await p.shot('referentiel-praticiens-sombre.png');
+        },
+        'dark',
+    );
+}
 
-await sleep(31000); // les comptes de démo partagent le secret TOTP : un code ne sert qu'une fois
-await session(
-    'dsi',
-    9335,
-    async (p) => {
-        await p.login('dsi@demo.medlink.tn', true);
-        await p.go('/dsi');
-        await p.shot('espace-dsi-sombre.png');
-    },
-    'dark',
-);
+if (SET === 'disponibilites') {
+    await session('disponibilites', 9338, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/disponibilites');
+        await p.shot('disponibilites-semaine-type.png');
+        await p.press('Ajouter une plage');
+        await p.shot('disponibilites-nouvelle-plage.png');
+        await p.press('Ajouter la plage');
+        await p.shot('disponibilites-chevauchement-refuse.png');
+        await p.fill('#debut', '12:30');
+        await p.fill('#fin', '13:30');
+        await p.press('Ajouter la plage');
+        await p.shot('disponibilites-trajet-refuse.png');
+    });
+}
+
+if (SET === 'agenda') {
+    await session('agenda', 9339, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/agenda');
+        await p.shot('agenda-semaine.png');
+        await p.eval(
+            `document.querySelector('[aria-label="Période suivante"]')?.click()`,
+        );
+        await sleep(3000);
+        await p.shot('agenda-semaine-suivante.png');
+        await p.press('Sousse');
+        await p.shot('agenda-filtre-sans-sousse.png');
+        await p.go('/praticien/agenda?vue=jour');
+        await p.shot('agenda-jour.png');
+    });
+
+    await sleep(31000); // un code TOTP ne sert qu'une fois
+    await session(
+        'agenda-administratif',
+        9340,
+        async (p) => {
+            await p.login('admin.sousse@demo.medlink.tn', true);
+            await p.go('/administratif/agendas');
+            const benali = await p.eval(
+                `[...document.querySelectorAll('#praticien option')].find((o) => o.textContent.includes('Ben Ali'))?.value`,
+            );
+            const lundi = new Date();
+            lundi.setDate(lundi.getDate() + ((8 - lundi.getDay()) % 7 || 7));
+            await p.go(
+                `/administratif/agendas?praticien=${benali}&date=${lundi.toISOString().slice(0, 10)}`,
+            );
+            await p.shot('agendas-administratif-sombre.png');
+            await p.go('/administratif/referentiel/cliniques');
+            await p.shot('referentiel-temps-trajet-sombre.png');
+        },
+        'dark',
+    );
+}

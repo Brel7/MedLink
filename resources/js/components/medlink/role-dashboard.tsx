@@ -74,7 +74,7 @@ export default function RoleDashboard({ role, displayName }: Props) {
                         id="modules-title"
                         className="font-display text-xl font-semibold"
                     >
-                        Prochainement dans votre espace
+                        Votre espace
                     </h2>
                     <ul className="grid gap-x-8 gap-y-6 sm:grid-cols-3">
                         {roleModules[role].map((module) => (
@@ -87,11 +87,28 @@ export default function RoleDashboard({ role, displayName }: Props) {
                                     className="size-5 text-link"
                                 />
                                 <h3 className="font-semibold">
-                                    {module.title}
+                                    {module.href ? (
+                                        <Link
+                                            href={module.href}
+                                            className="text-link underline-offset-4 hover:underline"
+                                        >
+                                            {module.title}
+                                        </Link>
+                                    ) : (
+                                        module.title
+                                    )}
                                 </h3>
                                 <p className="text-sm text-muted-foreground">
                                     {module.description}
                                 </p>
+                                {!module.href && (
+                                    <Badge
+                                        variant="secondary"
+                                        className="self-start"
+                                    >
+                                        Bientôt disponible
+                                    </Badge>
+                                )}
                             </li>
                         ))}
                     </ul>

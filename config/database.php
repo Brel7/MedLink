@@ -97,6 +97,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Les bornes horaires sont liées en UTC sans décalage : la session doit être en UTC.
+            'timezone' => 'UTC',
         ],
 
         'sqlsrv' => [

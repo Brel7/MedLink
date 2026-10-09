@@ -1,4 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
+import { index as referentielCliniques } from '@/routes/administratif/referentiel/cliniques';
+import { show as agendasAdministratif } from '@/routes/administratif/agendas';
+import { agenda as agendaPraticien } from '@/routes/praticien';
 import {
     CalendarDays,
     ClipboardList,
@@ -19,9 +22,11 @@ export type RoleModule = {
     title: string;
     description: string;
     icon: LucideIcon;
+    /** Adresse du module une fois livré ; sans adresse, il est annoncé « bientôt disponible ». */
+    href?: string;
 };
 
-/** Modules de chaque espace, livrés par les sous-projets suivants. */
+/** Modules de chaque espace ; ceux qui n'ont pas encore d'adresse arrivent avec les sous-projets suivants. */
 export const roleModules: Record<RoleName, RoleModule[]> = {
     patient: [
         {
@@ -48,6 +53,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Votre agenda unifié sur Tunis, Sousse et Sfax, et vos disponibilités.',
             icon: CalendarDays,
+            href: agendaPraticien.url(),
         },
         {
             title: 'Mes patients',
@@ -72,6 +78,14 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             title: 'Référentiel',
             description: 'Cliniques, spécialités et praticiens.',
             icon: ClipboardList,
+            href: referentielCliniques.url(),
+        },
+        {
+            title: 'Agendas',
+            description:
+                'L’agenda de chaque praticien sur les trois cliniques, en consultation.',
+            icon: CalendarDays,
+            href: agendasAdministratif.url(),
         },
         {
             title: 'Supervision',

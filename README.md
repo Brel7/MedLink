@@ -6,10 +6,10 @@ MedLink est le portail de prise de rendez-vous et d'accès sécurisé aux résul
 
 ⚠️ **Projet pédagogique : toutes les données sont fictives.** N'y saisissez jamais de données réelles de patients.
 
-|                                |                                                               |
-| ------------------------------ | ------------------------------------------------------------- |
-| Preuves de sécurité            | `docs/rapport/preuves-securite.md` et `docs/rapport/preuves/` |
-| Captures d'écran               | `docs/rapport/captures/`                                      |
+|                     |                                                               |
+| ------------------- | ------------------------------------------------------------- |
+| Preuves de sécurité | `docs/rapport/preuves-securite.md` et `docs/rapport/preuves/` |
+| Captures d'écran    | `docs/rapport/captures/`                                      |
 
 ## Pile technique
 
@@ -71,6 +71,12 @@ docker compose exec app php artisan medlink:activation-code ML-000102
 
 Saisissez ensuite le numéro de dossier, la date de naissance et le code sur http://localhost:8088/activation. Les dates de naissance figurent dans `database/seeders/PatientRecordSeeder.php`.
 
+## Référentiel et agenda
+
+- **Personnel administratif** (`admin.sousse@demo.medlink.tn`) : menu **Référentiel** pour les cliniques, leurs fermetures, les temps de trajet, les spécialités (durée de consultation) et les fiches des praticiens ; menu **Agendas** pour consulter l'agenda de chaque praticien.
+- **Praticien** (`dr.benali@demo.medlink.tn`, qui exerce à Tunis, Sousse et Sfax) : menu **Agenda** pour la vue semaine ou jour sur toutes ses cliniques, et **Mes disponibilités** pour la semaine type et les absences.
+- Les créneaux ne sont pas stockés : ils sont calculés à partir de la semaine type, des absences, des fermetures et de la durée de la spécialité (`app/Agenda/SlotCalculator.php`).
+
 ## Qualité et sécurité
 
 ```bash
@@ -90,6 +96,7 @@ Les mesures de sécurité et leurs preuves sont décrites dans [`docs/rapport/pr
 | Dossier               | Contenu                                                                                                                    |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `app/Activation`      | Codes d'activation et activation des comptes patients (PAT-01, RG-09)                                                      |
+| `app/Agenda`          | Calcul des créneaux et agenda unifié (PRA-02, PRA-03, RG-05)                                                               |
 | `app/Audit`           | Journal d'audit en insertion seule (SEC-06)                                                                                |
 | `app/Auth`            | Verrouillage anti force brute et révocation des sessions                                                                   |
 | `app/Http/Middleware` | En-têtes de sécurité, sessions, compte actif, MFA obligatoire, mot de passe temporaire                                     |

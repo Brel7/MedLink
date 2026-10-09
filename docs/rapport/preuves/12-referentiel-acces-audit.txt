@@ -1,0 +1,23 @@
+Praticienne (dr.haddad@demo.medlink.tn) : tentative de modifier la clinique de Sfax
+
+PUT /administratif/referentiel/cliniques/3 → HTTP 403  REFUS (403)
+Adresse en base ensuite : 8, route de Gremda, Sfax (inchangée)
+
+Personnel administratif (admin.sousse@demo.medlink.tn) : même modification, puis retour à l'adresse d'origine
+
+PUT (nouvelle adresse)  → HTTP 200  modification réussie
+PUT (adresse d'origine) → HTTP 200  modification réussie
+
+### Journal d'audit
+
+  heure   |            email             |            action            | result  |                                 detail                                 
+----------+------------------------------+------------------------------+---------+------------------------------------------------------------------------
+ 21:09:10 | admin.sousse@demo.medlink.tn | referentiel.clinique.updated | success | {"adresse": ["10, avenue Habib Bourguiba, Sfax", "8, route de Gremda, 
+ 21:09:10 | admin.sousse@demo.medlink.tn | referentiel.clinique.updated | success | {"adresse": ["8, route de Gremda, Sfax", "10, avenue Habib Bourguiba, 
+ 21:08:35 | dr.haddad@demo.medlink.tn    | access.denied                | denied  | administratif/referentiel/cliniques/3
+(3 rows)
+
+### Lecture
+
+Seul le personnel administratif détenant la permission referentiel.manage modifie le référentiel (ADM-03, A01).
+Chaque modification est journalisée avec l'auteur et les valeurs avant/après ; chaque refus aussi.

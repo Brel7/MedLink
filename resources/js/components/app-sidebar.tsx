@@ -25,9 +25,9 @@ function navigationFor(role: RoleName | null): NavItem[] {
         ...(role
             ? roleModules[role].map((module) => ({
                   title: module.title,
-                  href: dashboard(),
+                  href: module.href ?? dashboard(),
                   icon: module.icon,
-                  disabled: true,
+                  disabled: module.href === undefined,
               }))
             : []),
         { title: 'Profil et sécurité', href: editProfile(), icon: UserCog },

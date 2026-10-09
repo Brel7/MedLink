@@ -15,6 +15,10 @@ const messages: Record<number, { title: string; text: string }> = {
         title: 'Session expirée',
         text: 'Pour votre sécurité, votre session a expiré. Reconnectez-vous pour continuer.',
     },
+    422: {
+        title: 'Période indisponible',
+        text: 'La période demandée est en dehors de l’agenda : il couvre les quatre dernières semaines et les huit prochaines.',
+    },
     429: {
         title: 'Trop de tentatives',
         text: 'Vous avez effectué trop de demandes en peu de temps. Patientez quelques minutes avant de réessayer.',
