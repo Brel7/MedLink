@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Auth\SessionRevoker;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
@@ -21,6 +22,7 @@ class SecurityController extends Controller
         $props = [
             'canManageTwoFactor' => Features::canManageTwoFactorAuthentication(),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            'pendingEmail' => $request->user()->pending_email,
         ];
 
         if (Features::canManageTwoFactorAuthentication()) {
@@ -36,13 +38,19 @@ class SecurityController extends Controller
     /**
      * Update the user's password.
      */
-    public function update(PasswordUpdateRequest $request): RedirectResponse
+    public function update(PasswordUpdateRequest $request, SessionRevoker $sessions): RedirectResponse
     {
-        $request->user()->update([
+        $user = $request->user();
+
+        $user->update([
             'password' => $request->password,
         ]);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Password updated.')]);
+        // Les autres appareils sont déconnectés : un mot de passe volé ne garde pas l'accès.
+        $sessions->revokeAll($user, $request->session()->getId());
+        audit()->record('account.password_changed', $user);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Mot de passe modifié. Vos autres sessions ont été fermées.']);
 
         return back();
     }

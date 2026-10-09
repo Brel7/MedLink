@@ -9,10 +9,12 @@ import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/security';
 import type { Props as ManageTwoFactorProps } from '@/components/manage-two-factor';
 import ManageTwoFactor from '@/components/manage-two-factor';
+import ChangeEmail from '@/components/medlink/change-email';
 
 // oxfmt-ignore
 type Props = {
     passwordRules: string;
+    pendingEmail?: string | null;
 } &
     ManageTwoFactorProps;
 
@@ -121,6 +123,8 @@ export default function Security(props: Props) {
                     )}
                 </Form>
             </div>
+
+            <ChangeEmail pendingEmail={props.pendingEmail} />
 
             <ManageTwoFactor
                 canManageTwoFactor={props.canManageTwoFactor}

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Auth\SessionRevoker;
 use App\Enums\Role;
 use App\Enums\UserStatus;
 use Database\Factories\UserFactory;
@@ -31,6 +32,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property int $failed_login_attempts
  * @property Carbon|null $locked_until
  * @property Carbon|null $last_login_at
+ * @property string|null $pending_email
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -88,5 +90,18 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isLocked(): bool
     {
         return $this->locked_until !== null && $this->locked_until->isFuture();
+    }
+
+    /**
+     * Désactive le compte sans le supprimer (RG-07) et ferme immédiatement toutes ses sessions.
+     * Utilisé par la gestion des comptes (sous-projet 5).
+     */
+    public function deactivate(): void
+    {
+        $this->forceFill(['status' => UserStatus::Disabled])->save();
+
+        app(SessionRevoker::class)->revokeAll($this);
+
+        audit()->record('account.deactivated', $this);
     }
 }
