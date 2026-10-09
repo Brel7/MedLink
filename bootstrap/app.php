@@ -1,6 +1,7 @@
 <?php
 
 use App\Audit\AuditResult;
+use App\Http\Middleware\EnforceMfaPolicy;
 use App\Http\Middleware\EnforceSessionLifetime;
 use App\Http\Middleware\EnsureAccountActive;
 use App\Http\Middleware\EnsurePasswordChanged;
@@ -37,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             EnsureAccountActive::class,
             EnforceSessionLifetime::class,
+            EnforceMfaPolicy::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

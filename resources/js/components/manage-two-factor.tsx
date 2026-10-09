@@ -1,4 +1,4 @@
-import { Form } from '@inertiajs/react';
+import { Form, usePage } from '@inertiajs/react';
 import { ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import Heading from '@/components/heading';
@@ -15,6 +15,8 @@ export type Props = {
 };
 
 export default function ManageTwoFactor(props: Props) {
+    const { auth } = usePage().props;
+    const mandatory = Boolean(auth.user?.requiresMfa);
     const requiresConfirmation = props.requiresConfirmation ?? false;
     const twoFactorEnabled = props.twoFactorEnabled ?? false;
 
@@ -59,19 +61,26 @@ export default function ManageTwoFactor(props: Props) {
                         d’authentification de votre téléphone.
                     </p>
 
-                    <div className="relative inline">
-                        <Form {...disable.form()}>
-                            {({ processing }) => (
-                                <Button
-                                    variant="destructive"
-                                    type="submit"
-                                    disabled={processing}
-                                >
-                                    Désactiver
-                                </Button>
-                            )}
-                        </Form>
-                    </div>
+                    {mandatory ? (
+                        <p className="text-sm font-medium">
+                            Obligatoire pour le personnel : elle ne peut pas
+                            être désactivée.
+                        </p>
+                    ) : (
+                        <div className="relative inline">
+                            <Form {...disable.form()}>
+                                {({ processing }) => (
+                                    <Button
+                                        variant="destructive"
+                                        type="submit"
+                                        disabled={processing}
+                                    >
+                                        Désactiver
+                                    </Button>
+                                )}
+                            </Form>
+                        </div>
+                    )}
 
                     <TwoFactorRecoveryCodes
                         recoveryCodesList={recoveryCodesList}

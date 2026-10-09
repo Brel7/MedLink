@@ -4,7 +4,9 @@ use App\Enums\Role;
 use App\Http\Controllers\Activation\CreateAccountController;
 use App\Http\Controllers\Activation\VerifyCodeController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Security\ForcedMfaController;
 use App\Http\Controllers\Security\ForcedPasswordController;
+use Illuminate\Auth\Middleware\RequirePassword;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -30,6 +32,9 @@ Route::post('session/ping', fn () => response()->noContent())->middleware('auth'
 
 // Remplacement obligatoire d'un mot de passe temporaire.
 Route::middleware(['auth', 'verified'])->prefix('securite')->name('security.')->group(function () {
+    Route::get('mfa-obligatoire', [ForcedMfaController::class, 'show'])
+        ->middleware(RequirePassword::class)
+        ->name('mfa.forced');
     Route::get('mot-de-passe-obligatoire', [ForcedPasswordController::class, 'show'])->name('password.forced');
     Route::put('mot-de-passe-obligatoire', [ForcedPasswordController::class, 'update'])
         ->middleware('throttle:6,1')
