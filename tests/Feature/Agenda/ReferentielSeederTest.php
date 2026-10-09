@@ -5,6 +5,7 @@ use App\Models\Clinique;
 use App\Models\Disponibilite;
 use App\Models\Fermeture;
 use App\Models\Specialite;
+use App\Models\Trajet;
 use App\Models\User;
 use Database\Seeders\AgendaDemoSeeder;
 use Database\Seeders\DatabaseSeeder;
@@ -66,4 +67,19 @@ it('seeds demo weekly ranges and one absence idempotently', function () {
         ->toBe(['Sfax', 'Sousse', 'Tunis'])
         ->and($benali->absences()->count())->toBe(1)
         ->and(Disponibilite::count())->toBe(9);
+});
+
+it('seeds travel times between the three clinics', function () {
+    $this->seed(DatabaseSeeder::class);
+    $this->seed(ReferentielSeeder::class);
+
+    $minutes = fn (string $a, string $b) => Trajet::minutesEntre(
+        Clinique::where('nom', $a)->value('id'),
+        Clinique::where('nom', $b)->value('id'),
+    );
+
+    expect(Trajet::count())->toBe(3)
+        ->and($minutes('Tunis', 'Sousse'))->toBe(180)
+        ->and($minutes('Sfax', 'Sousse'))->toBe(180)
+        ->and($minutes('Sfax', 'Tunis'))->toBe(210);
 });

@@ -14,4 +14,10 @@ final class ExclusionViolation
     {
         return (string) $e->getCode() === '23P01';
     }
+
+    /** Nom de la contrainte refusée, lu dans le message de PostgreSQL. */
+    public static function constraint(QueryException $e): ?string
+    {
+        return preg_match('/constraint "([^"]+)"/', $e->getMessage(), $m) === 1 ? $m[1] : null;
+    }
 }

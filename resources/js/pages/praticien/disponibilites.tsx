@@ -191,6 +191,11 @@ function PlageCard({
                     ? `Aucun créneau : plage plus courte qu’une consultation (${dureeMinutes} min)`
                     : `${plage.nbCreneaux} ${plage.nbCreneaux > 1 ? 'créneaux' : 'créneau'} de ${dureeMinutes} min`}
             </p>
+            {plage.alerteTrajet && (
+                <p role="alert" className="mt-1 text-sm text-destructive">
+                    {plage.alerteTrajet}
+                </p>
+            )}
             {!plage.cliniqueActive && (
                 <Badge variant="secondary" className="mt-1">
                     Clinique désactivée : aucun créneau proposé

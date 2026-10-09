@@ -48,12 +48,45 @@ it('rejects overlapping availability across two clinics', function () {
         ->toBe('23P01');
 });
 
-it('accepts adjacent availability', function () {
+it('accepts adjacent availability in the same clinic', function () {
     DB::table('disponibilites')->insert(rangeRow($this->praticien, $this->tunis, 480, 720));
 
-    expect(sqlState(fn () => DB::table('disponibilites')->insert(rangeRow($this->praticien, $this->sousse, 720, 780))))
+    expect(sqlState(fn () => DB::table('disponibilites')->insert(rangeRow($this->praticien, $this->tunis, 720, 780))))
         ->toBeNull();
 });
+
+it('rejects two clinics on the same day less than one hour apart', function (int $debut, int $fin) {
+    DB::table('disponibilites')->insert(rangeRow($this->praticien, $this->tunis, 480, 720));
+
+    expect(sqlState(fn () => DB::table('disponibilites')->insert(rangeRow($this->praticien, $this->sousse, $debut, $fin))))
+        ->toBe('23P01');
+})->with([
+    'juste après' => [720, 780],
+    '55 minutes après' => [775, 840],
+    'juste avant' => [420, 450],
+]);
+
+it('accepts two clinics on the same day one hour apart, or on different days', function () {
+    DB::table('disponibilites')->insert(rangeRow($this->praticien, $this->tunis, 480, 720));
+
+    expect(sqlState(fn () => DB::table('disponibilites')->insert(rangeRow($this->praticien, $this->sousse, 780, 840))))->toBeNull()
+        ->and(sqlState(fn () => DB::table('disponibilites')->insert(rangeRow($this->praticien, $this->sousse, 480, 720, 2))))->toBeNull();
+});
+
+it('constrains travel times between clinics', function (array $row) {
+    expect(sqlState(fn () => DB::table('trajets')->insert([
+        'clinique_a_id' => $this->tunis->id,
+        'clinique_b_id' => $this->sousse->id,
+        'duree_minutes' => 180,
+        'created_at' => now(),
+        'updated_at' => now(),
+        ...$row,
+    ])))->toBe('23514');
+})->with([
+    'paire inversée' => fn () => ['clinique_a_id' => test()->sousse->id, 'clinique_b_id' => test()->tunis->id],
+    'moins d’une heure' => [['duree_minutes' => 45]],
+    'pas de 5 minutes' => [['duree_minutes' => 182]],
+]);
 
 it('rejects availability in a clinic the practitioner is not attached to', function () {
     $sfax = Clinique::factory()->create(['nom' => 'Sfax']);

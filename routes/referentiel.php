@@ -4,6 +4,7 @@ use App\Http\Controllers\Referentiel\CliniqueController;
 use App\Http\Controllers\Referentiel\FermetureController;
 use App\Http\Controllers\Referentiel\PraticienController;
 use App\Http\Controllers\Referentiel\SpecialiteController;
+use App\Http\Controllers\Referentiel\TrajetController;
 use Illuminate\Support\Facades\Route;
 
 // Référentiel (ADM-03) : réservé au personnel administratif qui détient la permission.
@@ -17,6 +18,7 @@ Route::middleware(['role:administratif', 'permission:referentiel.manage'])
 
         Route::post('cliniques/{clinique}/fermetures', [FermetureController::class, 'store'])->name('fermetures.store');
         Route::delete('fermetures/{fermeture}', [FermetureController::class, 'destroy'])->name('fermetures.destroy');
+        Route::put('trajets/{trajet}', [TrajetController::class, 'update'])->name('trajets.update');
 
         Route::get('specialites', [SpecialiteController::class, 'index'])->name('specialites.index');
         Route::post('specialites', [SpecialiteController::class, 'store'])->name('specialites.store');

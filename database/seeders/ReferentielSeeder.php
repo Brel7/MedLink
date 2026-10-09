@@ -6,6 +6,7 @@ use App\Models\Clinique;
 use App\Models\Fermeture;
 use App\Models\Praticien;
 use App\Models\Specialite;
+use App\Models\Trajet;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -28,6 +29,9 @@ class ReferentielSeeder extends Seeder
         'dr.haddad@demo.medlink.tn' => ['Cardiologie', ['Sousse', 'Sfax']],
         'praticien.sans-mfa@demo.medlink.tn' => ['Pédiatrie', ['Tunis']],
     ];
+
+    /** Temps de trajet en minutes (route), fixés avec la Direction. */
+    private const TRAJETS = [['Tunis', 'Sousse', 180], ['Sousse', 'Sfax', 180], ['Tunis', 'Sfax', 210]];
 
     private const FERIES = [
         '2026-10-15' => 'Fête de l’Évacuation',
@@ -56,6 +60,14 @@ class ReferentielSeeder extends Seeder
 
             $fiche = Praticien::updateOrCreate(['user_id' => $user->id], ['specialite_id' => $specialites[$specialite]->id]);
             $fiche->cliniques()->syncWithoutDetaching(collect($noms)->map(fn (string $nom) => $cliniques[$nom]->id)->all());
+        }
+
+        foreach (self::TRAJETS as [$a, $b, $minutes]) {
+            [$x, $y] = [$cliniques[$a]->id, $cliniques[$b]->id];
+            Trajet::firstOrCreate(
+                ['clinique_a_id' => min($x, $y), 'clinique_b_id' => max($x, $y)],
+                ['duree_minutes' => $minutes],
+            );
         }
 
         foreach (self::FERIES as $date => $libelle) {

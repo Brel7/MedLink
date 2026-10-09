@@ -5,6 +5,7 @@ use App\Events\DisponibilitesModifiees;
 use App\Models\AuditLog;
 use App\Models\Clinique;
 use App\Models\Disponibilite;
+use App\Models\Trajet;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -236,4 +237,85 @@ it('keeps listing ranges of a deactivated clinic but stops offering it', functio
             ->has('plages', 1)
             ->where('plages.0.cliniqueActive', false)
             ->where('cliniques', fn ($cliniques) => collect($cliniques)->pluck('nom')->all() === ['Tunis']));
+});
+
+function trajet(string $a, string $b, int $minutes): Trajet
+{
+    [$x, $y] = [Clinique::where('nom', $a)->value('id'), Clinique::where('nom', $b)->value('id')];
+
+    return Trajet::create(['clinique_a_id' => min($x, $y), 'clinique_b_id' => max($x, $y), 'duree_minutes' => $minutes]);
+}
+
+it('requires the travel time after a range in another clinic', function () {
+    trajet('Tunis', 'Sousse', 180);
+    rangeFor($this->fiche, $this->tunis);
+
+    $this->actingAs($this->user)
+        ->post(route('praticien.disponibilites.store'), rangePayload([
+            'clinique_id' => $this->sousse->id, 'debut' => '13:00', 'fin' => '15:00',
+        ]))
+        ->assertSessionHasErrors(['debut' => 'Prévoyez 3 h de trajet entre Tunis et Sousse : votre plage de Tunis se termine à 12:00.']);
+});
+
+it('requires the travel time before a range in another clinic', function () {
+    trajet('Tunis', 'Sousse', 210);
+    rangeFor($this->fiche, $this->sousse, 1, 840, 1020);
+
+    $this->actingAs($this->user)
+        ->post(route('praticien.disponibilites.store'), rangePayload())
+        ->assertSessionHasErrors(['debut' => 'Prévoyez 3 h 30 de trajet entre Sousse et Tunis : votre plage de Sousse commence à 14:00.']);
+});
+
+it('accepts a range once the travel time is respected', function () {
+    trajet('Tunis', 'Sousse', 180);
+    rangeFor($this->fiche, $this->tunis);
+
+    $this->actingAs($this->user)
+        ->post(route('praticien.disponibilites.store'), rangePayload([
+            'clinique_id' => $this->sousse->id, 'debut' => '15:00', 'fin' => '17:00',
+        ]))
+        ->assertSessionHasNoErrors();
+
+    expect(Disponibilite::count())->toBe(2);
+});
+
+it('falls back to a one hour floor when no travel time is configured', function () {
+    rangeFor($this->fiche, $this->tunis);
+
+    $this->actingAs($this->user)
+        ->post(route('praticien.disponibilites.store'), rangePayload([
+            'clinique_id' => $this->sousse->id, 'debut' => '12:30', 'fin' => '14:00',
+        ]))
+        ->assertSessionHasErrors(['debut' => 'Prévoyez 1 h de trajet entre Tunis et Sousse : votre plage de Tunis se termine à 12:00.']);
+});
+
+it('converts a concurrent travel-floor violation into a validation error', function () {
+    $sousse = $this->sousse->id;
+    Disponibilite::creating(function (Disponibilite $plage) use ($sousse) {
+        DB::table('disponibilites')->insert([
+            'praticien_id' => $plage->praticien_id,
+            'clinique_id' => $sousse,
+            'jour_semaine' => 1,
+            'debut_minutes' => 720,
+            'fin_minutes' => 780,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    });
+
+    $this->actingAs($this->user)
+        ->post(route('praticien.disponibilites.store'), rangePayload())
+        ->assertSessionHasErrors(['debut' => 'Cette plage est trop proche d’une de vos plages dans une autre clinique.']);
+});
+
+it('flags existing ranges that no longer leave enough travel time', function () {
+    rangeFor($this->fiche, $this->tunis);
+    rangeFor($this->fiche, $this->sousse, 1, 780, 900);
+    trajet('Tunis', 'Sousse', 180);
+
+    $this->actingAs($this->user)
+        ->get(route('praticien.disponibilites.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('plages.0.alerteTrajet', 'Trajet trop court avec votre plage de Sousse (13:00–15:00) : prévoyez 3 h.')
+            ->where('plages.1.alerteTrajet', 'Trajet trop court avec votre plage de Tunis (08:00–12:00) : prévoyez 3 h.'));
 });

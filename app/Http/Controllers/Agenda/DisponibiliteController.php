@@ -10,10 +10,12 @@ use App\Http\Requests\Agenda\DisponibiliteRequest;
 use App\Models\Absence;
 use App\Models\Disponibilite;
 use App\Models\Praticien;
+use App\Models\Trajet;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -79,25 +81,27 @@ class DisponibiliteController extends Controller
         $duree = $fiche->specialite->duree_minutes;
         $timezone = (string) config('medlink.agenda.timezone');
 
+        $plages = $fiche->disponibilites()
+            ->with('clinique')
+            ->orderBy('jour_semaine')
+            ->orderBy('debut_minutes')
+            ->get();
+
         return [
             'fiche' => true,
             'dureeMinutes' => $duree,
-            'plages' => $fiche->disponibilites()
-                ->with('clinique')
-                ->orderBy('jour_semaine')
-                ->orderBy('debut_minutes')
-                ->get()
-                ->map(fn (Disponibilite $plage) => [
-                    'id' => $plage->id,
-                    'jour' => $plage->jour_semaine,
-                    'debut' => $plage->debut(),
-                    'fin' => $plage->fin(),
-                    'cliniqueId' => $plage->clinique_id,
-                    'cliniqueNom' => $plage->clinique->nom,
-                    'cliniqueActive' => $plage->clinique->active,
-                    'couleur' => $plage->clinique->couleur,
-                    'nbCreneaux' => intdiv($plage->fin_minutes - $plage->debut_minutes, $duree),
-                ]),
+            'plages' => $plages->map(fn (Disponibilite $plage) => [
+                'id' => $plage->id,
+                'jour' => $plage->jour_semaine,
+                'debut' => $plage->debut(),
+                'fin' => $plage->fin(),
+                'cliniqueId' => $plage->clinique_id,
+                'cliniqueNom' => $plage->clinique->nom,
+                'cliniqueActive' => $plage->clinique->active,
+                'couleur' => $plage->clinique->couleur,
+                'nbCreneaux' => intdiv($plage->fin_minutes - $plage->debut_minutes, $duree),
+                'alerteTrajet' => $this->travelAlert($plage, $plages),
+            ]),
             'absences' => $fiche->absences()
                 ->where('fin', '>', now()->utc())
                 ->with('clinique')
@@ -112,6 +116,36 @@ class DisponibiliteController extends Controller
             'cliniques' => $fiche->cliniques()->where('active', true)->orderBy('nom')->get(['cliniques.id', 'nom', 'couleur'])
                 ->map(fn ($clinique) => $clinique->only(['id', 'nom', 'couleur'])),
         ];
+    }
+
+    /**
+     * Une plage enregistrée avant l'allongement d'un temps de trajet n'est pas supprimée : elle est
+     * signalée au praticien (spec §9).
+     *
+     * @param  Collection<int, Disponibilite>  $plages
+     */
+    private function travelAlert(Disponibilite $plage, Collection $plages): ?string
+    {
+        foreach ($plages as $autre) {
+            if ($autre->jour_semaine !== $plage->jour_semaine || $autre->clinique_id === $plage->clinique_id) {
+                continue;
+            }
+
+            $trajet = Trajet::minutesEntre($plage->clinique_id, $autre->clinique_id);
+            $ecart = max($autre->debut_minutes - $plage->fin_minutes, $plage->debut_minutes - $autre->fin_minutes);
+
+            if ($ecart < $trajet) {
+                return sprintf(
+                    'Trajet trop court avec votre plage de %s (%s–%s) : prévoyez %s.',
+                    $autre->clinique->nom,
+                    $autre->debut(),
+                    $autre->fin(),
+                    Trajet::libelle($trajet),
+                );
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -133,7 +167,9 @@ class DisponibiliteController extends Controller
                 throw $e;
             }
 
-            throw ValidationException::withMessages(['debut' => 'Cette plage chevauche une autre de vos plages.']);
+            throw ValidationException::withMessages(['debut' => ExclusionViolation::constraint($e) === 'disponibilites_trajet_minimum'
+                ? 'Cette plage est trop proche d’une de vos plages dans une autre clinique.'
+                : 'Cette plage chevauche une autre de vos plages.']);
         }
     }
 

@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Agenda;
 
+use App\Models\Clinique;
 use App\Models\Disponibilite;
 use App\Models\Praticien;
+use App\Models\Trajet;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -115,6 +117,46 @@ class DisponibiliteRequest extends FormRequest
                 $conflit->fin(),
                 $conflit->clinique->nom,
             ));
+
+            return;
+        }
+
+        $this->checkTravel($validator, $debut, $fin, $exclue);
+    }
+
+    /** Le même jour, une plage dans une autre clinique laisse le temps de s'y rendre (spec §9). */
+    private function checkTravel(Validator $validator, int $debut, int $fin, ?int $exclue): void
+    {
+        $clinique = (int) $this->input('clinique_id');
+        $nouvelle = Clinique::find($clinique);
+
+        $autres = Disponibilite::query()
+            ->where('praticien_id', $this->praticien()?->id)
+            ->where('jour_semaine', (int) $this->input('jour'))
+            ->where('clinique_id', '<>', $clinique)
+            ->when($exclue !== null, fn ($query) => $query->whereKeyNot($exclue))
+            ->with('clinique')
+            ->orderBy('debut_minutes')
+            ->get();
+
+        foreach ($autres as $autre) {
+            $trajet = Trajet::minutesEntre($autre->clinique_id, $clinique);
+            $avant = $autre->fin_minutes <= $debut;
+            $ecart = $avant ? $debut - $autre->fin_minutes : $autre->debut_minutes - $fin;
+
+            if ($ecart < $trajet) {
+                $validator->errors()->add('debut', sprintf(
+                    'Prévoyez %s de trajet entre %s et %s : votre plage de %s %s à %s.',
+                    Trajet::libelle($trajet),
+                    $autre->clinique->nom,
+                    $nouvelle?->nom,
+                    $autre->clinique->nom,
+                    $avant ? 'se termine' : 'commence',
+                    $avant ? $autre->fin() : $autre->debut(),
+                ));
+
+                return;
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Referentiel\UpdateCliniqueRequest;
 use App\Models\Clinique;
 use App\Models\Fermeture;
+use App\Models\Trajet;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -26,6 +27,14 @@ class CliniqueController extends Controller
                     'active' => $clinique->active,
                     'praticiens' => $clinique->praticiens_count,
                 ]),
+            'trajets' => Trajet::with('cliniqueA', 'cliniqueB')->get()
+                ->map(fn (Trajet $trajet) => [
+                    'id' => $trajet->id,
+                    'libelle' => collect([$trajet->cliniqueA->nom, $trajet->cliniqueB->nom])->sort()->implode(' – '),
+                    'dureeMinutes' => $trajet->duree_minutes,
+                ])
+                ->sortBy('libelle')
+                ->values(),
         ]);
     }
 

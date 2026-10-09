@@ -10,6 +10,7 @@ export type Plage = {
     cliniqueActive: boolean;
     couleur: string;
     nbCreneaux: number;
+    alerteTrajet: string | null;
 };
 
 /** Jours ISO : 1 = lundi … 7 = dimanche. */
