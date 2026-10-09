@@ -48,9 +48,10 @@ class AbsenceController extends Controller
         Gate::authorize('delete', $absence);
 
         $absence->delete();
+        $timezone = (string) config('medlink.agenda.timezone');
         audit()->record('absence.deleted', $absence, context: [
-            'debut' => $absence->debut->toIso8601String(),
-            'fin' => $absence->fin->toIso8601String(),
+            'debut' => $absence->debut->setTimezone($timezone)->toIso8601String(),
+            'fin' => $absence->fin->setTimezone($timezone)->toIso8601String(),
             'clinique_id' => $absence->clinique_id,
         ]);
 

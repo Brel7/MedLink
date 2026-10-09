@@ -118,7 +118,7 @@ it('deletes own absence with audit and event', function () {
         ->assertRedirect(route('praticien.disponibilites.index'));
 
     expect(Absence::count())->toBe(0)
-        ->and(AuditLog::where('action', 'absence.deleted')->count())->toBe(1);
+        ->and(AuditLog::where('action', 'absence.deleted')->sole()->context['debut'])->toEndWith('+01:00');
     Event::assertDispatched(DisponibilitesModifiees::class);
 });
 

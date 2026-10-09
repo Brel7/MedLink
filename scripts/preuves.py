@@ -519,6 +519,44 @@ def proof_availability_idor() -> None:
     save("13-disponibilites-idor", "PRA-03 · RG-05 · A01", "Disponibilités : protection IDOR et écritures concurrentes", lines)
 
 
+def proof_agenda_limits() -> None:
+    patient = sql_value("SELECT id FROM users WHERE email = 'patient@demo.medlink.tn';")
+    lines = ["Dr Ben Ali connecté : paramètres d'agenda envoyés dans l'URL", ""]
+    time.sleep(31)  # anti-rejeu TOTP
+    b = Browser()
+    b.login("dr.benali@demo.medlink.tn", DEMO_STAFF_PASSWORD, DEMO_TOTP)
+    status, body, _ = b.visit("/praticien/agenda")
+    nb = len(Browser.page(body).get("props", {}).get("agenda", {}).get("creneaux", []))
+    lines.append(f"GET /praticien/agenda                      → HTTP {status}  ({nb} créneaux calculés pour la semaine)")
+    for query, why in [("date=2099-01-01", "hors de la fenêtre de 12 semaines"),
+                       ("date=abc", "date illisible"),
+                       ("vue=mois", "vue inconnue"),
+                       ("date[]=2026-10-12", "tableau au lieu d'une date")]:
+        status, _, _ = b.visit(f"/praticien/agenda?{query}")
+        lines.append(f"GET /praticien/agenda?{query:<20} → HTTP {status}  REFUS ({why})")
+    lines.append(f"GET /administratif/agendas                 → HTTP {b.visit('/administratif/agendas')[0]}  REFUS (403 : réservé au personnel administratif)")
+
+    section(lines, "Personnel administratif (admin.sfax) : consultation seule")
+    time.sleep(31)
+    a = Browser()
+    a.login("admin.sfax@demo.medlink.tn", DEMO_STAFF_PASSWORD, DEMO_TOTP)
+    lines.append(f"GET /administratif/agendas                 → HTTP {a.visit('/administratif/agendas')[0]}  agenda du premier praticien")
+    lines.append(f"GET /administratif/agendas?praticien={patient:<6}→ HTTP {a.visit(f'/administratif/agendas?praticien={patient}')[0]}  "
+                 "REFUS (404 : ce compte n'est pas un praticien)")
+    status, _ = a.post("/praticien/disponibilites", {"jour": 7, "clinique_id": 1, "debut": "09:00", "fin": "10:00"})
+    lines.append(f"POST /praticien/disponibilites             → HTTP {status}  REFUS (403 : pas d'écriture des disponibilités)")
+
+    section(lines, "Permissions accordées à chaque rôle (moindre privilège)")
+    lines.append(psql("SELECT r.name AS role, string_agg(p.name, ', ' ORDER BY p.name) AS permissions FROM roles r "
+                      "LEFT JOIN role_has_permissions rp ON rp.role_id = r.id LEFT JOIN permissions p ON p.id = rp.permission_id "
+                      "GROUP BY r.name ORDER BY r.name;"))
+    section(lines, "Lecture")
+    lines += ["L'agenda n'accepte qu'une semaine ou un jour, entre 4 semaines en arrière et 8 en avant : une URL forgée",
+              "ne peut pas déclencher un calcul démesuré (déni de service applicatif) ni produire d'erreur 500 (A04, A05).",
+              "L'administratif consulte les agendas sans pouvoir modifier les disponibilités ; patient et DSI n'y ont pas accès (A01)."]
+    save("14-agenda-limites-droits", "PRA-02 · A01 · A04", "Agenda : périodes bornées et consultation selon le rôle", lines)
+
+
 def proof_quality() -> None:
     lines = ["$ composer test   (Pint + PHPStan niveau 7 + Pest)", ""]
     out = run(["docker", "compose", "exec", "-T", "app", "composer", "test"])
@@ -552,5 +590,6 @@ if __name__ == "__main__":
     proof_schedule_constraints()
     proof_referentiel_access()
     proof_availability_idor()
+    proof_agenda_limits()
     proof_quality()
     print(f"Terminé : {OUT.relative_to(ROOT)}")

@@ -1,13 +1,21 @@
 $ composer test   (Pint + PHPStan niveau 7 + Pest)
 
-    PASS   ......................................................... 124 files  
+    PASS   ......................................................... 181 files  
  [OK] No errors                                                                 
+   PASS  Tests\Unit\Agenda\ExclusionViolationTest
    PASS  Tests\Unit\ExampleTest
    PASS  Tests\Unit\PasswordPolicyTest
    PASS  Tests\Feature\Access\RoleAccessTest
    PASS  Tests\Feature\Access\RouteGuardTest
    PASS  Tests\Feature\Activation\ActivationCodeIssuerTest
    PASS  Tests\Feature\Activation\ActivationFlowTest
+   PASS  Tests\Feature\Agenda\AbsenceTest
+   PASS  Tests\Feature\Agenda\AgendaAdministratifTest
+   PASS  Tests\Feature\Agenda\AgendaTest
+   PASS  Tests\Feature\Agenda\DisponibiliteTest
+   PASS  Tests\Feature\Agenda\ReferentielSeederTest
+   PASS  Tests\Feature\Agenda\SchemaConstraintsTest
+   PASS  Tests\Feature\Agenda\SlotCalculatorTest
    PASS  Tests\Feature\Audit\AuditLogTest
    PASS  Tests\Feature\Auth\AuthenticationTest
    PASS  Tests\Feature\Auth\EmailVerificationTest
@@ -24,14 +32,18 @@ $ composer test   (Pint + PHPStan niveau 7 + Pest)
    PASS  Tests\Feature\DemoSeederTest
    PASS  Tests\Feature\ExampleTest
    PASS  Tests\Feature\PublicPagesTest
+   PASS  Tests\Feature\Referentiel\CliniqueTest
+   PASS  Tests\Feature\Referentiel\PraticienTest
+   PASS  Tests\Feature\Referentiel\SpecialiteTest
+   PASS  Tests\Feature\Referentiel\TrajetTest
    PASS  Tests\Feature\Security\ErrorPagesTest
    PASS  Tests\Feature\Security\ReviewFindingsTest
    PASS  Tests\Feature\Security\SecurityHeadersTest
    PASS  Tests\Feature\Settings\ProfileUpdateTest
    PASS  Tests\Feature\Settings\SecuritySettingsTest
    PASS  Tests\Feature\Settings\SecurityTest
-  Tests:    166 passed (782 assertions)
-  Duration: 36.18s
+  Tests:    311 passed (1382 assertions)
+  Duration: 88.54s
 
 ### $ composer audit   (dépendances PHP)
 

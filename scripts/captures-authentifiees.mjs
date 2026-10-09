@@ -117,6 +117,14 @@ async function session(name, port, scenario, scheme = 'light') {
             writeFileSync(join(OUT, file), Buffer.from(data, 'base64'));
             console.log(`  ✓ ${file}  (${await page.url()})`);
         },
+        async eval(expression) {
+            return (
+                await send('Runtime.evaluate', {
+                    expression,
+                    returnByValue: true,
+                })
+            ).result.value;
+        },
         /** Suit le lien dont le texte contient `text` (navigation Inertia). */
         async follow(text) {
             await send('Runtime.evaluate', {
@@ -137,7 +145,8 @@ async function session(name, port, scenario, scheme = 'light') {
             await page.fill('#password', PASSWORD);
             await page.submit();
             if (withTotp) {
-                await sleep(1000);
+                // Un code TOTP ne sert qu'une fois (anti-rejeu) : on attend une fenêtre de 30 s neuve.
+                await sleep(30000 - (Date.now() % 30000) + 1000);
                 await page.fill(
                     'input[name=code], input[autocomplete=one-time-code]',
                     totp(SECRET),
@@ -266,9 +275,36 @@ if (SET === 'agenda') {
         await p.login('dr.benali@demo.medlink.tn', true);
         await p.go('/praticien/agenda');
         await p.shot('agenda-semaine.png');
+        await p.eval(
+            `document.querySelector('[aria-label="Période suivante"]')?.click()`,
+        );
+        await sleep(3000);
+        await p.shot('agenda-semaine-suivante.png');
         await p.press('Sousse');
         await p.shot('agenda-filtre-sans-sousse.png');
         await p.go('/praticien/agenda?vue=jour');
         await p.shot('agenda-jour.png');
     });
+
+    await sleep(31000); // un code TOTP ne sert qu'une fois
+    await session(
+        'agenda-administratif',
+        9340,
+        async (p) => {
+            await p.login('admin.sousse@demo.medlink.tn', true);
+            await p.go('/administratif/agendas');
+            const benali = await p.eval(
+                `[...document.querySelectorAll('#praticien option')].find((o) => o.textContent.includes('Ben Ali'))?.value`,
+            );
+            const lundi = new Date();
+            lundi.setDate(lundi.getDate() + ((8 - lundi.getDay()) % 7 || 7));
+            await p.go(
+                `/administratif/agendas?praticien=${benali}&date=${lundi.toISOString().slice(0, 10)}`,
+            );
+            await p.shot('agendas-administratif-sombre.png');
+            await p.go('/administratif/referentiel/cliniques');
+            await p.shot('referentiel-temps-trajet-sombre.png');
+        },
+        'dark',
+    );
 }

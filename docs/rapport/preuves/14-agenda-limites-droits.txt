@@ -1,0 +1,30 @@
+Dr Ben Ali connecté : paramètres d'agenda envoyés dans l'URL
+
+GET /praticien/agenda                      → HTTP 200  (12 créneaux calculés pour la semaine)
+GET /praticien/agenda?date=2099-01-01      → HTTP 422  REFUS (hors de la fenêtre de 12 semaines)
+GET /praticien/agenda?date=abc             → HTTP 422  REFUS (date illisible)
+GET /praticien/agenda?vue=mois             → HTTP 422  REFUS (vue inconnue)
+GET /praticien/agenda?date[]=2026-10-12    → HTTP 422  REFUS (tableau au lieu d'une date)
+GET /administratif/agendas                 → HTTP 403  REFUS (403 : réservé au personnel administratif)
+
+### Personnel administratif (admin.sfax) : consultation seule
+
+GET /administratif/agendas                 → HTTP 200  agenda du premier praticien
+GET /administratif/agendas?praticien=11    → HTTP 404  REFUS (404 : ce compte n'est pas un praticien)
+POST /praticien/disponibilites             → HTTP 403  REFUS (403 : pas d'écriture des disponibilités)
+
+### Permissions accordées à chaque rôle (moindre privilège)
+
+     role      |                permissions                 
+---------------+--------------------------------------------
+ administratif | agenda.view-any, referentiel.manage
+ dsi           | 
+ patient       | 
+ praticien     | agenda.view-own, disponibilites.manage-own
+(4 rows)
+
+### Lecture
+
+L'agenda n'accepte qu'une semaine ou un jour, entre 4 semaines en arrière et 8 en avant : une URL forgée
+ne peut pas déclencher un calcul démesuré (déni de service applicatif) ni produire d'erreur 500 (A04, A05).
+L'administratif consulte les agendas sans pouvoir modifier les disponibilités ; patient et DSI n'y ont pas accès (A01).
