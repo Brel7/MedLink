@@ -77,7 +77,7 @@ export default function DeleteUser() {
                                             id="password"
                                             name="password"
                                             ref={passwordInput}
-                                            placeholder="Password"
+                                            placeholder="Mot de passe"
                                             autoComplete="current-password"
                                         />
 
