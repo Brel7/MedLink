@@ -2,9 +2,11 @@
 
 use App\Enums\Role;
 use App\Models\Clinique;
+use App\Models\Disponibilite;
 use App\Models\Fermeture;
 use App\Models\Specialite;
 use App\Models\User;
+use Database\Seeders\AgendaDemoSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ReferentielSeeder;
 use Illuminate\Support\Carbon;
@@ -51,4 +53,17 @@ it('grants referentiel and agenda permissions by role', function () {
         ->and($praticien->can('disponibilites.manage-own'))->toBeTrue()
         ->and($praticien->can('agenda.view-own'))->toBeTrue()
         ->and($praticien->can('referentiel.manage'))->toBeFalse();
+});
+
+it('seeds demo weekly ranges and one absence idempotently', function () {
+    $this->seed(DatabaseSeeder::class);
+    $this->seed(AgendaDemoSeeder::class);
+
+    $benali = User::where('email', 'dr.benali@demo.medlink.tn')->sole()->praticien;
+
+    expect($benali->disponibilites()->count())->toBe(5)
+        ->and($benali->disponibilites()->with('clinique')->get()->pluck('clinique.nom')->unique()->sort()->values()->all())
+        ->toBe(['Sfax', 'Sousse', 'Tunis'])
+        ->and($benali->absences()->count())->toBe(1)
+        ->and(Disponibilite::count())->toBe(9);
 });

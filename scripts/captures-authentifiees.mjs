@@ -155,57 +155,57 @@ async function session(name, port, scenario, scheme = 'light') {
 }
 
 if (SET === 'socle') {
-await session('patient', 9331, async (p) => {
-    await p.login('patient@demo.medlink.tn');
-    await p.go('/patient');
-    await p.shot('espace-patient.png');
-    await p.go('/settings/profile');
-    await p.shot('profil-lecture-seule.png');
-});
+    await session('patient', 9331, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/patient');
+        await p.shot('espace-patient.png');
+        await p.go('/settings/profile');
+        await p.shot('profil-lecture-seule.png');
+    });
 
-await session('praticien', 9332, async (p) => {
-    await p.go('/login');
-    await p.fill('#email', 'dr.benali@demo.medlink.tn');
-    await p.fill('#password', PASSWORD);
-    await p.submit();
-    await p.shot('challenge-2fa.png');
-    await p.fill(
-        'input[name=code], input[autocomplete=one-time-code]',
-        totp(SECRET),
+    await session('praticien', 9332, async (p) => {
+        await p.go('/login');
+        await p.fill('#email', 'dr.benali@demo.medlink.tn');
+        await p.fill('#password', PASSWORD);
+        await p.submit();
+        await p.shot('challenge-2fa.png');
+        await p.fill(
+            'input[name=code], input[autocomplete=one-time-code]',
+            totp(SECRET),
+        );
+        await p.submit();
+        await p.shot('espace-praticien.png');
+        await p.go('/settings/security');
+        await p.fill('#password', PASSWORD);
+        await p.submit();
+        await p.shot('securite-compte-personnel.png');
+    });
+
+    await session('sans-mfa', 9333, async (p) => {
+        await p.login('praticien.sans-mfa@demo.medlink.tn');
+        await p.go('/praticien');
+        await p.fill('#password', PASSWORD);
+        await p.submit();
+        await p.shot('mfa-obligatoire.png');
+    });
+
+    await session('temporaire', 9334, async (p) => {
+        await p.login('admin.temporaire@demo.medlink.tn', true);
+        await p.go('/administratif');
+        await p.shot('mot-de-passe-temporaire.png');
+    });
+
+    await sleep(31000); // les comptes de démo partagent le secret TOTP : un code ne sert qu'une fois
+    await session(
+        'dsi',
+        9335,
+        async (p) => {
+            await p.login('dsi@demo.medlink.tn', true);
+            await p.go('/dsi');
+            await p.shot('espace-dsi-sombre.png');
+        },
+        'dark',
     );
-    await p.submit();
-    await p.shot('espace-praticien.png');
-    await p.go('/settings/security');
-    await p.fill('#password', PASSWORD);
-    await p.submit();
-    await p.shot('securite-compte-personnel.png');
-});
-
-await session('sans-mfa', 9333, async (p) => {
-    await p.login('praticien.sans-mfa@demo.medlink.tn');
-    await p.go('/praticien');
-    await p.fill('#password', PASSWORD);
-    await p.submit();
-    await p.shot('mfa-obligatoire.png');
-});
-
-await session('temporaire', 9334, async (p) => {
-    await p.login('admin.temporaire@demo.medlink.tn', true);
-    await p.go('/administratif');
-    await p.shot('mot-de-passe-temporaire.png');
-});
-
-await sleep(31000); // les comptes de démo partagent le secret TOTP : un code ne sert qu'une fois
-await session(
-    'dsi',
-    9335,
-    async (p) => {
-        await p.login('dsi@demo.medlink.tn', true);
-        await p.go('/dsi');
-        await p.shot('espace-dsi-sombre.png');
-    },
-    'dark',
-);
 }
 
 if (SET === 'referentiel') {

@@ -1,0 +1,133 @@
+<?php
+
+namespace App\Http\Controllers\Agenda;
+
+use App\Agenda\ExclusionViolation;
+use App\Audit\ModelChanges;
+use App\Events\DisponibilitesModifiees;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Agenda\DisponibiliteRequest;
+use App\Models\Disponibilite;
+use App\Models\Praticien;
+use Closure;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/** Semaine type du praticien connecté (PRA-03). */
+class DisponibiliteController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $fiche = $request->user()?->praticien;
+
+        return Inertia::render('praticien/disponibilites', $fiche === null ? [
+            'fiche' => false,
+            'plages' => [],
+            'cliniques' => [],
+            'dureeMinutes' => null,
+        ] : $this->props($fiche));
+    }
+
+    public function store(DisponibiliteRequest $request): RedirectResponse
+    {
+        /** @var Praticien $fiche */
+        $fiche = $request->praticien();
+
+        $plage = $this->guardOverlap(fn () => Disponibilite::create([...$request->plage(), 'praticien_id' => $fiche->id]));
+
+        audit()->record('disponibilite.created', $plage, context: $request->plage());
+
+        return $this->saved($fiche, 'Plage ajoutée.');
+    }
+
+    public function update(DisponibiliteRequest $request, Disponibilite $disponibilite): RedirectResponse
+    {
+        $disponibilite->fill($request->plage());
+        $changes = ModelChanges::of($disponibilite);
+        $this->guardOverlap(fn () => tap($disponibilite)->save());
+
+        if ($changes !== []) {
+            audit()->record('disponibilite.updated', $disponibilite, context: ['changes' => $changes]);
+        }
+
+        return $this->saved($disponibilite->praticien, 'Plage modifiée.');
+    }
+
+    public function destroy(Disponibilite $disponibilite): RedirectResponse
+    {
+        Gate::authorize('delete', $disponibilite);
+
+        $disponibilite->delete();
+        audit()->record('disponibilite.deleted', $disponibilite, context: $disponibilite->only([
+            'jour_semaine', 'clinique_id', 'debut_minutes', 'fin_minutes',
+        ]));
+
+        return $this->saved($disponibilite->praticien, 'Plage supprimée.');
+    }
+
+    /** @return array<string, mixed> */
+    private function props(Praticien $fiche): array
+    {
+        $duree = $fiche->specialite->duree_minutes;
+
+        return [
+            'fiche' => true,
+            'dureeMinutes' => $duree,
+            'plages' => $fiche->disponibilites()
+                ->with('clinique')
+                ->orderBy('jour_semaine')
+                ->orderBy('debut_minutes')
+                ->get()
+                ->map(fn (Disponibilite $plage) => [
+                    'id' => $plage->id,
+                    'jour' => $plage->jour_semaine,
+                    'debut' => $plage->debut(),
+                    'fin' => $plage->fin(),
+                    'cliniqueId' => $plage->clinique_id,
+                    'cliniqueNom' => $plage->clinique->nom,
+                    'cliniqueActive' => $plage->clinique->active,
+                    'couleur' => $plage->clinique->couleur,
+                    'nbCreneaux' => intdiv($plage->fin_minutes - $plage->debut_minutes, $duree),
+                ]),
+            'cliniques' => $fiche->cliniques()->where('active', true)->orderBy('nom')->get(['cliniques.id', 'nom', 'couleur'])
+                ->map(fn ($clinique) => $clinique->only(['id', 'nom', 'couleur'])),
+        ];
+    }
+
+    /**
+     * Filet de sécurité : la base refuse un chevauchement créé par une écriture concurrente,
+     * que la validation n'a pas pu voir. On le présente comme une erreur de saisie, jamais une 500.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $write
+     * @return T
+     */
+    private function guardOverlap(Closure $write): mixed
+    {
+        try {
+            // Transaction (savepoint) : un refus de la base n'interrompt pas la transaction englobante.
+            return DB::transaction($write);
+        } catch (QueryException $e) {
+            if (! ExclusionViolation::isExclusion($e)) {
+                throw $e;
+            }
+
+            throw ValidationException::withMessages(['debut' => 'Cette plage chevauche une autre de vos plages.']);
+        }
+    }
+
+    private function saved(Praticien $fiche, string $message): RedirectResponse
+    {
+        DisponibilitesModifiees::dispatch($fiche->id);
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+
+        return to_route('praticien.disponibilites.index');
+    }
+}

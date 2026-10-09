@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { index as referentielCliniques } from '@/routes/administratif/referentiel/cliniques';
+import { index as mesDisponibilites } from '@/routes/praticien/disponibilites';
 import {
     CalendarDays,
     ClipboardList,
@@ -51,6 +52,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Votre agenda unifié sur Tunis, Sousse et Sfax, et vos disponibilités.',
             icon: CalendarDays,
+            href: mesDisponibilites.url(),
         },
         {
             title: 'Mes patients',

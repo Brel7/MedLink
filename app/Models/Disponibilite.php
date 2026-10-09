@@ -25,6 +25,9 @@ class Disponibilite extends Model
     /** @use HasFactory<DisponibiliteFactory> */
     use HasFactory;
 
+    /** Jours de la semaine, numérotés à la norme ISO (1 = lundi). */
+    public const JOURS = [1 => 'lundi', 2 => 'mardi', 3 => 'mercredi', 4 => 'jeudi', 5 => 'vendredi', 6 => 'samedi', 7 => 'dimanche'];
+
     protected $fillable = ['praticien_id', 'clinique_id', 'jour_semaine', 'debut_minutes', 'fin_minutes'];
 
     protected function casts(): array
