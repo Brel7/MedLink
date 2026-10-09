@@ -113,6 +113,13 @@ it('blocks unverified users from role spaces', function () {
     $this->actingAs($user)->get('/patient')->assertRedirect(route('verification.notice'));
 });
 
+it('lets a user update only their own account', function () {
+    $user = userWithRole(Role::Patient);
+
+    expect(Gate::forUser($user)->allows('update', $user))->toBeTrue()
+        ->and(Gate::forUser(userWithRole(Role::Dsi))->allows('update', $user))->toBeFalse();
+});
+
 it('lets a patient view only their own record', function () {
     $owner = userWithRole(Role::Patient);
     $other = userWithRole(Role::Patient);

@@ -35,7 +35,17 @@ services:
         image: 'medlink/app:dev'
         user: '${UID:-1000}:${GID:-1000}'
         working_dir: /var/www/html
-        command: ['sh', '-c', 'npm install && npm run dev']
+        # Supprime public/hot à l'arrêt : sinon l'application pointerait vers un serveur Vite éteint.
+        command:
+            - sh
+            - -c
+            - |
+                npm install
+                trap 'rm -f public/hot; kill 0' TERM INT
+                ./node_modules/.bin/vp dev &
+                wait
+        init: true
+        stop_grace_period: 5s
         environment:
             HOME: /tmp
         ports:

@@ -32,6 +32,11 @@ export default defineConfig({
         }),
     ]),
     server: {
+        // Serveur de développement dans Docker : écoute sur le conteneur, HMR via localhost.
+        host: '0.0.0.0',
+        port: 5173,
+        strictPort: true,
+        hmr: { host: 'localhost' },
         watch: {
             ignored: [
                 '**/.agents/**',
