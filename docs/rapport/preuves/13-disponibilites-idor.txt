@@ -1,0 +1,33 @@
+Dr Haddad (praticienne n° 2) visant la plage n° 6 de Dr Ben Ali (praticien n° 1)
+
+PUT    /praticien/disponibilites/6 → HTTP 403  REFUS (403)
+DELETE /praticien/disponibilites/6 → HTTP 403  REFUS (403)
+Plage de Dr Ben Ali avant : 1 480-720 ; après : 1 480-720 (inchangée)
+
+### Injection d'un praticien_id étranger dans le formulaire (praticien_id=1)
+
+Plage du dimanche créée pour le praticien n° 2 : le compte connecté, pas celui envoyé.
+
+### Journal d'audit
+
+  heure   |        action         | result  |                            detail                            
+----------+-----------------------+---------+--------------------------------------------------------------
+ 21:47:49 | disponibilite.deleted | success | {"clinique_id": 2, "fin_minutes": 600, "jour_semaine": 7, "d
+ 21:47:47 | disponibilite.created | success | {"clinique_id": 2, "fin_minutes": 600, "jour_semaine": 7, "d
+ 21:47:46 | access.denied         | denied  | praticien/disponibilites/6
+ 21:47:46 | access.denied         | denied  | praticien/disponibilites/6
+(4 rows)
+
+### Écritures concurrentes : refus de la base converti en message, jamais en erreur 500
+
+  ✓ it converts a concurrent absence overlap into a validation error     6.86s
+  ✓ it forbids deleting another practitioner absence                     0.34s
+  ✓ it converts a concurrent exclusion violation into a validation erro… 0.36s
+  ✓ it forbids editing or deleting another practitioner range            0.36s
+  Tests:    4 passed (13 assertions)
+
+### Lecture
+
+Le praticien concerné est toujours déduit du compte connecté ; un identifiant envoyé par le client est ignoré.
+Une policy vérifie le propriétaire de chaque plage et de chaque absence : accès à la ressource d'autrui = 403 journalisé (A01).
+Si deux écritures simultanées se chevauchent, PostgreSQL refuse la seconde (23P01) et l'utilisateur reçoit un message clair.

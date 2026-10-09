@@ -1,5 +1,5 @@
 // Captures d’écran authentifiées via le Chrome DevTools Protocol. À lancer sous Windows (Node 22 + Chrome) :
-//   node scripts/captures-authentifiees.mjs <dossier-de-sortie> [socle|referentiel]
+//   node scripts/captures-authentifiees.mjs <dossier-de-sortie> [socle|referentiel|disponibilites]
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -124,6 +124,13 @@ async function session(name, port, scenario, scheme = 'light') {
             });
             await sleep(3500);
         },
+        /** Clique le bouton dont le texte contient `text`. */
+        async press(text) {
+            await send('Runtime.evaluate', {
+                expression: `[...document.querySelectorAll('button')].find((b) => b.textContent.includes(${JSON.stringify(text)}))?.click()`,
+            });
+            await sleep(2500);
+        },
         async login(email, withTotp = false) {
             await page.go('/login');
             await page.fill('#email', email);
@@ -236,4 +243,16 @@ if (SET === 'referentiel') {
         },
         'dark',
     );
+}
+
+if (SET === 'disponibilites') {
+    await session('disponibilites', 9338, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/disponibilites');
+        await p.shot('disponibilites-semaine-type.png');
+        await p.press('Ajouter une plage');
+        await p.shot('disponibilites-nouvelle-plage.png');
+        await p.press('Ajouter la plage');
+        await p.shot('disponibilites-chevauchement-refuse.png');
+    });
 }

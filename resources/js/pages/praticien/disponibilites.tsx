@@ -196,7 +196,7 @@ function PlageCard({
                     Clinique désactivée : aucun créneau proposé
                 </Badge>
             )}
-            <div className="mt-1 -ml-3 flex">
+            <div className="mt-1 -ml-3 flex flex-wrap">
                 {plage.cliniqueActive && (
                     <PlageDialog plage={plage} cliniques={cliniques} />
                 )}
@@ -391,7 +391,7 @@ export default function Disponibilites({
                         <h2 id="semaine-type" className="sr-only">
                             Semaine type
                         </h2>
-                        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-7">
+                        <ol className="grid gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
                             {Object.entries(JOURS).map(([numero, nom]) => {
                                 const duJour = plages.filter(
                                     (plage) => plage.jour === Number(numero),
