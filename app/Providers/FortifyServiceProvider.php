@@ -26,6 +26,9 @@ use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
+    /** Hachage Argon2id fixe, vérifié pour les emails inconnus (temps de réponse identique, sans recalcul). */
+    public const DUMMY_HASH = '$argon2id$v=19$m=65536,t=4,p=1$ZEJLRC5yc0prN3RTRmpYcg$xRTGLhygafFlHJsJTNx2aXEKvrciaIrlUClsnE4+nj4';
+
     /**
      * Register any application services.
      */
@@ -54,6 +57,24 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::authenticateUsing($this->authenticate(...));
+        Fortify::confirmPasswordsUsing($this->confirmPassword(...));
+    }
+
+    /**
+     * Confirmation du mot de passe avant une action sensible : chaque échec est journalisé, compte
+     * dans le verrouillage et dans la limite de 5 essais par minute (ThrottleSensitiveFlows).
+     */
+    private function confirmPassword(User $user, ?string $password): bool
+    {
+        if ($password !== null && Hash::check($password, $user->password)) {
+            return true;
+        }
+
+        audit()->record('auth.password_confirm_failed', $user, AuditResult::Failed);
+        app(LoginAttemptGuard::class)->registerFailure($user);
+        RateLimiter::hit('password-confirm|'.$user->id, 60);
+
+        return false;
     }
 
     /**
@@ -69,15 +90,22 @@ class FortifyServiceProvider extends ServiceProvider
         $request->merge(['remember' => false]);
 
         $user = User::where('email', $email)->first();
+        $attempts = app(LoginAttemptGuard::class);
 
         if ($user === null) {
-            Hash::check($password, $this->dummyHash()); // temps de réponse comparable
-            audit()->record('auth.login_failed', null, AuditResult::Failed, ['email' => $email, 'reason' => 'unknown_user']);
+            // Même comportement qu'un vrai compte : même coût (un seul hachage Argon2id) et même
+            // verrouillage après 5 échecs, pour ne pas révéler l'existence du compte.
+            $attempts->ensureUnknownNotLocked($email);
+            Hash::check($password, self::DUMMY_HASH);
+            $attempts->registerUnknownFailure($email);
+            audit()->record('auth.login_failed', null, AuditResult::Failed, [
+                'email' => $this->maskIdentifier($email),
+                'reason' => 'unknown_user',
+            ]);
 
             return null;
         }
 
-        $attempts = app(LoginAttemptGuard::class);
         $attempts->ensureNotLocked($user);
 
         if (! Hash::check($password, $user->password)) {
@@ -87,20 +115,30 @@ class FortifyServiceProvider extends ServiceProvider
             return null;
         }
 
+        // Un verrouillage posé par une requête concurrente pendant le hachage est respecté.
+        $attempts->ensureNotLocked($user);
+
         if ($user->status === UserStatus::Disabled) {
             audit()->record('auth.login_failed', $user, AuditResult::Failed, ['reason' => 'disabled']);
 
             return null;
         }
 
+        // Début d'un éventuel challenge 2FA : il expire après 5 minutes (EnsureTwoFactorChallengeValid).
+        $request->session()->put('login.challenge_started_at', now()->getTimestamp());
+
         return $user;
     }
 
-    private function dummyHash(): string
+    /**
+     * Identifiant inconnu masqué avant d'entrer dans le journal inaltérable : un mot de passe saisi
+     * par erreur dans le champ email ne doit jamais y être conservé.
+     */
+    private function maskIdentifier(string $identifier): string
     {
-        static $hash = null;
+        $domain = str_contains($identifier, '@') ? '@'.substr(strrchr($identifier, '@') ?: '', 1) : '';
 
-        return $hash ??= Hash::make(Str::random(32));
+        return mb_substr($identifier, 0, 1).'***'.$domain;
     }
 
     /**

@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Notifications\ConfirmNewEmailNotification;
 use App\Notifications\EmailChangedNotification;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Changement d'adresse email (PAT-10) : ré-authentification, puis confirmation par un lien envoyé
@@ -49,11 +52,22 @@ class EmailChangeController extends Controller
         abort_unless(hash_equals(sha1($user->pending_email), $hash), 403);
 
         $previous = $user->email;
-        $user->forceFill([
-            'email' => $user->pending_email,
-            'email_verified_at' => now(),
-            'pending_email' => null,
-        ])->save();
+        $newEmail = $user->pending_email;
+
+        // L'adresse a pu être prise entre la demande et la confirmation (autre compte, activation…).
+        try {
+            abort_if(User::where('email', $newEmail)->whereKeyNot($user->id)->exists(), 409);
+
+            $user->forceFill([
+                'email' => $newEmail,
+                'email_verified_at' => now(),
+                'pending_email' => null,
+            ])->save();
+        } catch (UniqueConstraintViolationException|HttpException) {
+            $user->forceFill(['pending_email' => null])->save();
+
+            return to_route('security.edit')->withErrors(['email' => __('activation.email_unavailable')]);
+        }
 
         Notification::route('mail', $previous)->notify(new EmailChangedNotification);
         audit()->record('account.email_changed', $user);

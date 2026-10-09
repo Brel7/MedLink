@@ -36,7 +36,7 @@ it('shows a generic error for unknown email and wrong password', function () {
 
     $this->assertGuest();
     $unknown = AuditLog::where('action', 'auth.login_failed')->whereNull('subject_id')->sole();
-    expect($unknown->context)->toBe(['email' => 'inconnu@mail.tn', 'reason' => 'unknown_user'])
+    expect($unknown->context)->toBe(['email' => 'i***@mail.tn', 'reason' => 'unknown_user'])
         ->and(AuditLog::where('action', 'auth.login_failed')->count())->toBe(2);
 });
 

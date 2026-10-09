@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 /** Mot de passe temporaire : changement obligatoire avant tout accès (ADM-02). */
 class EnsurePasswordChanged
 {
-    private const ALLOWED = ['security.password.forced', 'security.password.forced.update', 'logout', 'session.ping'];
+    private const ALLOWED = ['security.password.forced', 'security.password.forced.update', 'verification.*', 'logout', 'session.ping'];
 
     public function handle(Request $request, Closure $next): Response
     {

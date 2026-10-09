@@ -10,15 +10,15 @@ GET /dsi             → HTTP 403  REFUS (403)
 
   heure   |          email          |    action     | result |    chemin     
 ----------+-------------------------+---------------+--------+---------------
- 19:20:26 | patient@demo.medlink.tn | access.denied | denied | dsi
- 19:20:25 | patient@demo.medlink.tn | access.denied | denied | administratif
- 19:20:25 | patient@demo.medlink.tn | access.denied | denied | praticien
+ 19:46:54 | patient@demo.medlink.tn | access.denied | denied | dsi
+ 19:46:54 | patient@demo.medlink.tn | access.denied | denied | administratif
+ 19:46:53 | patient@demo.medlink.tn | access.denied | denied | praticien
 (3 rows)
 
 ### Garde-fou automatique sur toutes les routes
 
-  ✓ it protects every non-public route with authentication               1.97s
-  ✓ it requires the matching role on every role space                    0.08s
+  ✓ it protects every non-public route with authentication               1.02s
+  ✓ it requires the matching role on every role space                    0.04s
   ✓ it keeps the public route list honest                                0.04s
   Tests:    3 passed (23 assertions)
 

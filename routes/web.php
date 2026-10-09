@@ -42,7 +42,7 @@ Route::middleware(['auth', 'verified'])->prefix('securite')->name('security.')->
 });
 
 // Espaces par rôle (SEC-01) : authentification, email vérifié, mot de passe définitif, puis rôle.
-Route::middleware(['auth', 'verified', 'password.changed'])->group(function () {
+Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'redirect'])->name('dashboard');
 
     foreach (Role::cases() as $role) {

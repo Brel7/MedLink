@@ -14,11 +14,11 @@ Praticien AVEC second facteur (dr.benali@demo.medlink.tn)
 
   heure   |     action      | result  
 ----------+-----------------+---------
+ 19:47:16 | access.denied   | denied
+ 19:47:12 | auth.login      | success
+ 19:47:10 | auth.2fa_failed | failed
  19:20:56 | access.denied   | denied
  19:20:53 | auth.login      | success
- 19:20:50 | auth.2fa_failed | failed
- 19:16:15 | auth.login      | success
- 19:12:26 | auth.login      | success
 (5 rows)
 
 ### Lecture

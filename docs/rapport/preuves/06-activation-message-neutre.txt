@@ -9,17 +9,17 @@ Date invalide (31 février)   → « Les informations saisies ne permettent pas 
 
  record_number | attempts | used_at |       expires_at       
 ---------------+----------+---------+------------------------
- ML-900001     |        3 |         | 2026-10-16 19:19:48+00
+ ML-900001     |        3 |         | 2026-10-16 19:46:34+00
 (1 row)
 
 ### Journal d'audit (cause réelle, jamais montrée à l'utilisateur)
 
   heure   |      action       | result |                           context                            
 ----------+-------------------+--------+--------------------------------------------------------------
- 19:19:54 | activation.failed | failed | {"reason": "wrong_birth_date", "record_number": "ML-900001"}
- 19:19:53 | activation.failed | failed | {"reason": "wrong_code", "record_number": "ML-900001"}
- 19:19:51 | activation.failed | failed | {"reason": "wrong_birth_date", "record_number": "ML-900001"}
- 19:19:50 | activation.failed | failed | {"reason": "unknown_record", "record_number": "ML-999999"}
+ 19:46:38 | activation.failed | failed | {"reason": "wrong_birth_date", "record_number": "ML-900001"}
+ 19:46:37 | activation.failed | failed | {"reason": "wrong_code", "record_number": "ML-900001"}
+ 19:46:36 | activation.failed | failed | {"reason": "wrong_birth_date", "record_number": "ML-900001"}
+ 19:46:35 | activation.failed | failed | {"reason": "unknown_record", "record_number": "ML-999999"}
 (4 rows)
 
 ### Lecture
