@@ -83,3 +83,18 @@ it('seeds travel times between the three clinics', function () {
         ->and($minutes('Sfax', 'Sousse'))->toBe(180)
         ->and($minutes('Sfax', 'Tunis'))->toBe(210);
 });
+
+it('grants appointment permissions by role', function () {
+    $this->seed(DatabaseSeeder::class);
+
+    $patient = userWithRole(Role::Patient);
+    $praticien = userWithRole(Role::Praticien);
+    $admin = userWithRole(Role::Administratif);
+
+    expect($patient->can('rendez-vous.book-own'))->toBeTrue()
+        ->and($patient->can('rendez-vous.manage-any'))->toBeFalse()
+        ->and($praticien->can('rendez-vous.manage-own'))->toBeTrue()
+        ->and($praticien->can('rendez-vous.book-own'))->toBeFalse()
+        ->and($admin->can('rendez-vous.manage-any'))->toBeTrue()
+        ->and($admin->can('rendez-vous.manage-own'))->toBeFalse();
+});

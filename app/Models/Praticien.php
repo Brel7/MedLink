@@ -55,4 +55,10 @@ class Praticien extends Model
     {
         return $this->hasMany(Absence::class);
     }
+
+    /** @return HasMany<RendezVous, $this> */
+    public function rendezVous(): HasMany
+    {
+        return $this->hasMany(RendezVous::class);
+    }
 }

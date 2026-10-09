@@ -67,4 +67,10 @@ class Patient extends Model
     {
         return $this->user_id !== null;
     }
+
+    /** @return HasMany<RendezVous, $this> */
+    public function rendezVous(): HasMany
+    {
+        return $this->hasMany(RendezVous::class);
+    }
 }

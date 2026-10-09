@@ -33,6 +33,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $locked_until
  * @property Carbon|null $last_login_at
  * @property string|null $pending_email
+ * @property bool $rappels_actifs
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -68,6 +69,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'failed_login_attempts' => 'integer',
             'locked_until' => 'datetime',
             'last_login_at' => 'datetime',
+            'rappels_actifs' => 'boolean',
         ];
     }
 
