@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             PatientRecordSeeder::class,
             DemoStaffSeeder::class,
+            ReferentielSeeder::class,
         ]);
     }
 }
