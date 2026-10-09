@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+import { index as referentielCliniques } from '@/routes/administratif/referentiel/cliniques';
 import {
     CalendarDays,
     ClipboardList,
@@ -19,9 +20,11 @@ export type RoleModule = {
     title: string;
     description: string;
     icon: LucideIcon;
+    /** Adresse du module une fois livré ; sans adresse, il est annoncé « bientôt disponible ». */
+    href?: string;
 };
 
-/** Modules de chaque espace, livrés par les sous-projets suivants. */
+/** Modules de chaque espace ; ceux qui n'ont pas encore d'adresse arrivent avec les sous-projets suivants. */
 export const roleModules: Record<RoleName, RoleModule[]> = {
     patient: [
         {
@@ -72,6 +75,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             title: 'Référentiel',
             description: 'Cliniques, spécialités et praticiens.',
             icon: ClipboardList,
+            href: referentielCliniques.url(),
         },
         {
             title: 'Supervision',

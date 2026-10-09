@@ -1,0 +1,18 @@
+<?php
+
+use App\Http\Controllers\Referentiel\CliniqueController;
+use App\Http\Controllers\Referentiel\FermetureController;
+use Illuminate\Support\Facades\Route;
+
+// Référentiel (ADM-03) : réservé au personnel administratif qui détient la permission.
+Route::middleware(['role:administratif', 'permission:referentiel.manage'])
+    ->prefix('administratif/referentiel')
+    ->name('administratif.referentiel.')
+    ->group(function () {
+        Route::get('cliniques', [CliniqueController::class, 'index'])->name('cliniques.index');
+        Route::get('cliniques/{clinique}/modifier', [CliniqueController::class, 'edit'])->name('cliniques.edit');
+        Route::put('cliniques/{clinique}', [CliniqueController::class, 'update'])->name('cliniques.update');
+
+        Route::post('cliniques/{clinique}/fermetures', [FermetureController::class, 'store'])->name('fermetures.store');
+        Route::delete('fermetures/{fermeture}', [FermetureController::class, 'destroy'])->name('fermetures.destroy');
+    });

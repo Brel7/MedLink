@@ -6,10 +6,10 @@ MedLink est le portail de prise de rendez-vous et d'accès sécurisé aux résul
 
 ⚠️ **Projet pédagogique : toutes les données sont fictives.** N'y saisissez jamais de données réelles de patients.
 
-|                                |                                                               |
-| ------------------------------ | ------------------------------------------------------------- |
-| Preuves de sécurité            | `docs/rapport/preuves-securite.md` et `docs/rapport/preuves/` |
-| Captures d'écran               | `docs/rapport/captures/`                                      |
+|                     |                                                               |
+| ------------------- | ------------------------------------------------------------- |
+| Preuves de sécurité | `docs/rapport/preuves-securite.md` et `docs/rapport/preuves/` |
+| Captures d'écran    | `docs/rapport/captures/`                                      |
 
 ## Pile technique
 

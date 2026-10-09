@@ -51,6 +51,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->defaults('role', $role->value)
             ->name($role->homeRoute());
     }
+
+    require __DIR__.'/referentiel.php';
 });
 
 require __DIR__.'/settings.php';
