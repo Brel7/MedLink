@@ -3,11 +3,13 @@ import type { ReactNode } from 'react';
 import Heading from '@/components/heading';
 import { cn } from '@/lib/utils';
 import { index as cliniques } from '@/routes/administratif/referentiel/cliniques';
+import { index as specialites } from '@/routes/administratif/referentiel/specialites';
 
-export type ReferentielSection = 'cliniques';
+export type ReferentielSection = 'cliniques' | 'specialites';
 
 const sections: { key: ReferentielSection; title: string; href: string }[] = [
     { key: 'cliniques', title: 'Cliniques', href: cliniques.url() },
+    { key: 'specialites', title: 'Spécialités', href: specialites.url() },
 ];
 
 /** Cadre commun des pages du référentiel (ADM-03) : titre et onglets de navigation. */
