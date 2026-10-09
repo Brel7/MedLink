@@ -22,6 +22,9 @@ Route::middleware('guest')->prefix('activation')->name('activation.')->group(fun
     Route::post('compte', [CreateAccountController::class, 'store'])->name('complete');
 });
 
+// Prolonge l'inactivité depuis la modale d'expiration ; ne prolonge pas la durée absolue de 8 h.
+Route::post('session/ping', fn () => response()->noContent())->middleware('auth')->name('session.ping');
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
 });

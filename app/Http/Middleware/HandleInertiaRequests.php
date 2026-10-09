@@ -42,6 +42,11 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            // Minuterie de la modale d'expiration (SEC-05).
+            'session' => $request->user() === null ? null : [
+                'idleSeconds' => (int) config('session.lifetime') * 60,
+                'warningSeconds' => config('medlink.session.warning_seconds'),
+            ],
         ];
     }
 }
