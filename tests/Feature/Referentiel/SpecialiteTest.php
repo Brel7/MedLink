@@ -89,3 +89,26 @@ it('forbids specialty writes to practitioners', function () {
 
     expect(Specialite::where('libelle', 'X')->exists())->toBeFalse();
 });
+
+it('deactivates a specialty when the unchecked box is left out of the form', function () {
+    $generale = Specialite::where('libelle', 'Médecine générale')->sole();
+
+    // Une case à cocher décochée n'est pas envoyée par le navigateur.
+    $this->actingAs($this->admin)
+        ->put(route('administratif.referentiel.specialites.update', $generale), [
+            'libelle' => 'Médecine générale',
+            'duree_minutes' => 20,
+        ])
+        ->assertRedirect(route('administratif.referentiel.specialites.index'));
+
+    expect($generale->fresh()->active)->toBeFalse();
+});
+
+it('rejects an array label without a server error', function () {
+    $this->actingAs($this->admin)
+        ->post(route('administratif.referentiel.specialites.store'), [
+            'libelle' => ['Dermatologie'],
+            'duree_minutes' => 15,
+        ])
+        ->assertSessionHasErrors('libelle');
+});

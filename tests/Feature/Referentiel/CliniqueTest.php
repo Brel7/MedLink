@@ -143,3 +143,9 @@ it('forbids referentiel writes to staff without the permission', function () {
         ->get(route('administratif.referentiel.cliniques.index'))
         ->assertForbidden();
 });
+
+it('rejects an array colour without a server error', function () {
+    $this->actingAs($this->admin)
+        ->put(route('administratif.referentiel.cliniques.update', $this->tunis), cliniquePayload(['couleur' => ['#1F6F8B']]))
+        ->assertSessionHasErrors('couleur');
+});

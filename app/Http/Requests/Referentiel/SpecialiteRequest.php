@@ -10,9 +10,12 @@ class SpecialiteRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        $libelle = $this->input('libelle');
+
+        // Une case décochée n'est pas envoyée : son absence vaut « inactive ».
         $this->merge([
-            'libelle' => trim((string) $this->input('libelle')),
-            'active' => $this->boolean('active', true),
+            'libelle' => is_string($libelle) ? trim($libelle) : $libelle,
+            'active' => $this->boolean('active'),
         ]);
     }
 

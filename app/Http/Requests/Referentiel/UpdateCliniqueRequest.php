@@ -8,8 +8,10 @@ class UpdateCliniqueRequest extends FormRequest
 {
     protected function prepareForValidation(): void
     {
+        $couleur = $this->input('couleur');
+
         $this->merge([
-            'couleur' => strtoupper(trim((string) $this->input('couleur'))),
+            'couleur' => is_string($couleur) ? strtoupper(trim($couleur)) : $couleur,
             'active' => $this->boolean('active'),
         ]);
     }
