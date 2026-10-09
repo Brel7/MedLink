@@ -85,5 +85,12 @@ class FortifyServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by($throttleKey);
         });
 
+        // Activation : 5 essais par 15 minutes, par IP et par n° de dossier.
+        RateLimiter::for('activation', function (Request $request) {
+            $record = Str::upper(trim((string) $request->input('record_number')));
+
+            return Limit::perMinutes(15, config('medlink.activation.throttle_per_15min'))
+                ->by($request->ip().'|'.$record);
+        });
     }
 }

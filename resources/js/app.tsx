@@ -17,6 +17,7 @@ void createInertiaApp({
             case name.startsWith('errors/'):
                 return null;
             case name.startsWith('auth/'):
+            case name.startsWith('activation/'):
                 return AuthLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
