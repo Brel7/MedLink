@@ -34,6 +34,8 @@ class AppServiceProvider extends ServiceProvider
     protected function configureRateLimiters(): void
     {
         RateLimiter::for('rendez-vous', fn (Request $request) => Limit::perMinute(10)->by('rendez-vous|'.($request->user()->id ?? $request->ip())));
+        // Dossier médical : écritures de comptes-rendus, publication et retrait de documents.
+        RateLimiter::for('dossier', fn (Request $request) => Limit::perMinute(20)->by('dossier|'.($request->user()->id ?? $request->ip())));
         RateLimiter::for('creneaux', fn (Request $request) => Limit::perMinute(60)->by('creneaux|'.($request->user()->id ?? $request->ip())));
     }
 

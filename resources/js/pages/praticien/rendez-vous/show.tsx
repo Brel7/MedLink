@@ -3,6 +3,7 @@ import { ArrowLeft, FolderHeart } from 'lucide-react';
 import { useState } from 'react';
 import RendezVousController from '@/actions/App/Http/Controllers/Praticien/RendezVousController';
 import Heading from '@/components/heading';
+import { EditeurCompteRendu } from '@/components/medlink/dossier/editeur-compte-rendu';
 import InputError from '@/components/input-error';
 import RechercheCreneaux from '@/components/medlink/rendez-vous/recherche-creneaux';
 import { Badge } from '@/components/ui/badge';
@@ -146,8 +147,13 @@ function Annuler({ rdv }: { rdv: RendezVousDetail }) {
 export default function RendezVousPraticien({
     rendezVous: rdv,
     dossierUrl,
+    patientId,
     ...semaine
-}: SemaineCreneaux & { rendezVous: RendezVousDetail; dossierUrl: string }) {
+}: SemaineCreneaux & {
+    rendezVous: RendezVousDetail;
+    dossierUrl: string;
+    patientId: number;
+}) {
     const [choisi, setChoisi] = useState<Creneau | null>(null);
 
     return (
@@ -190,6 +196,13 @@ export default function RendezVousPraticien({
                                 <FolderHeart /> Ouvrir le dossier
                             </Link>
                         </Button>
+                        {rdv.statut !== 'annule' && (
+                            <EditeurCompteRendu
+                                patientId={patientId}
+                                rendezVousId={rdv.id}
+                                libelle="Rédiger le compte-rendu"
+                            />
+                        )}
                         {rdv.modifiable && <Annuler rdv={rdv} />}
                         {rdv.nonHonorable && (
                             <Form {...RendezVousController.noShow.form(rdv.id)}>

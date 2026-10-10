@@ -44,6 +44,7 @@ class RendezVousController extends Controller
                 'nonHonorable' => $rendezVous->statut === StatutRendezVous::Confirme && ! $rendezVous->debut->greaterThan($now),
             ],
             'dossierUrl' => route('praticien.patients.show', $rendezVous->patient_id, false),
+            'patientId' => $rendezVous->patient_id,
             // Le praticien déplace sans délai minimum, vers ses propres créneaux libres dans la clinique choisie par le patient.
             ...$recherche->semaine(
                 $request->jour(),

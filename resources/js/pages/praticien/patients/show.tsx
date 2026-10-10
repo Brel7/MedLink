@@ -2,9 +2,11 @@ import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import Heading from '@/components/heading';
+import { EditeurCompteRendu } from '@/components/medlink/dossier/editeur-compte-rendu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatMoment } from '@/lib/dates';
+import { show as compteRendu } from '@/routes/praticien/comptes-rendus';
 import { index } from '@/routes/praticien/patients';
 import type { Dossier, EtatDocument } from '@/types/dossier';
 
@@ -98,6 +100,7 @@ export default function DossierPatient({
                     titre="Comptes-rendus"
                     vide="Aucun compte-rendu pour ce patient."
                     estVide={comptesRendus.length === 0}
+                    action={<EditeurCompteRendu patientId={patient.id} />}
                 >
                     <ul className="space-y-3">
                         {comptesRendus.map((cr) => (
@@ -113,6 +116,14 @@ export default function DossierPatient({
                                 <p className="mt-2 text-sm whitespace-pre-line">
                                     {cr.extrait}
                                 </p>
+                                <Link
+                                    href={compteRendu(cr.id)}
+                                    className="mt-2 inline-block text-sm font-medium underline-offset-4 hover:underline"
+                                >
+                                    {cr.modifiable
+                                        ? 'Lire et modifier'
+                                        : 'Lire'}
+                                </Link>
                             </li>
                         ))}
                     </ul>
