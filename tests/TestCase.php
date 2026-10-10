@@ -2,8 +2,10 @@
 
 namespace Tests;
 
+use App\Dossier\Antivirus;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Laravel\Fortify\Features;
+use Tests\Support\FauxAntivirus;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -13,6 +15,9 @@ abstract class TestCase extends BaseTestCase
 
         // Les tests ne dépendent pas des assets compilés (public/build).
         $this->withoutVite();
+
+        // Ni du service clamd : seuls les tests du groupe clamav parlent au vrai antivirus.
+        $this->app->instance(Antivirus::class, FauxAntivirus::sain());
     }
 
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
