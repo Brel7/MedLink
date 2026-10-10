@@ -1,0 +1,33 @@
+Créneau visé : 2026-10-14T08:00:00+01:00 avec Dr Mehdi Ben Ali, clinique Tunis
+
+
+### 1. Deux patients valident ce créneau au même instant (deux sessions HTTP)
+
+  Nadia Preuve  → rendez-vous confirmé ✓
+  Sami Kefi     → REFUS : Ce créneau n’est plus disponible. Choisissez-en un autre.
+  Rendez-vous confirmés sur ce créneau en base : 1
+
+### 2. Même course directement en SQL : deux transactions concurrentes
+
+  Transaction A : insertion faite à 03:01:37 UTC, validation dans 3 s
+  Transaction A : validée à 03:01:40 UTC
+  Transaction B : envoyée à 03:01:38 UTC (chevauche A de 10 min)
+  ERROR:  conflicting key value violates exclusion constraint "rendez_vous_praticien_no_overlap"
+  DETAIL:  Key (praticien_id, tstzrange(debut, fin))=(1, ["2026-10-28 07:10:00+00","2026-10-28 07:30:00+00")) conflicts with existing key (praticien_id, tstzrange(debut, fin))=(1, ["2026-10-28 07:00:00+00","2026-10-28 07:20:00+00")).
+  Transaction B : réponse reçue à 03:01:40 UTC, après la validation de A
+  Rendez-vous de Dr Ben Ali le 28/10 à 08:00 en base : 1
+
+### Tests automatisés de la course
+
+  ✓ it converts a concurrent absence overlap into a validation error     4.60s
+  ✓ it converts a concurrent exclusion violation into a validation erro… 0.42s
+  ✓ it converts a concurrent travel-floor violation into a validation e… 0.35s
+  ✓ it converts a concurrent booking of the same slot                    0.41s
+  ✓ it converts a concurrent appointment of the same patient             0.39s
+  Tests:    5 passed (11 assertions)
+
+### Lecture
+
+Le service verrouille le dossier et revérifie le créneau ; si deux transactions passent ces contrôles en même temps,
+la contrainte d'exclusion PostgreSQL (rendez_vous_praticien_no_overlap) fait attendre la seconde puis la refuse (23P01).
+Le refus est converti en message pour l'utilisateur : jamais de double réservation, jamais d'erreur 500 (RG-01, A04).

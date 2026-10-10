@@ -376,6 +376,56 @@ if (SET === 'rendez-vous-b') {
     });
 }
 
+// Préparé avant : un rappel envoyé (rendez-vous:rappels) et une absence de Dr Ben Ali posée sur un rendez-vous.
+if (SET === 'rendez-vous-c') {
+    await session('rendez-vous-c-patient', 9346, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/settings/profile');
+        await p.shot('profil-preference-rappels.png');
+        await p.eval(`location.href = 'http://localhost:8025/view/latest'`);
+        await sleep(3500);
+        await p.shot('email-rappel-mailpit.png');
+    });
+
+    await session('rendez-vous-c-benali', 9347, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/agenda');
+        await p.shot('agenda-bandeau-conflit.png');
+        await p.eval(
+            `[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? '').includes('notification'))?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`,
+        );
+        await sleep(2500);
+        await p.shot('cloche-conflit-disponibilites.png');
+        await p.go('/praticien/disponibilites');
+        await p.shot('disponibilites-bandeau-conflit.png');
+    });
+}
+
+// Série séparée : une troisième session Chrome dans la même série restait bloquée sur /login (comme au lot B).
+if (SET === 'rendez-vous-c2') {
+    await session('rendez-vous-c-profil', 9349, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/settings/profile');
+        await p.shot('profil-preference-rappels.png');
+    });
+
+    await session('rendez-vous-c-standard', 9350, async (p) => {
+        await p.login('admin.sousse@demo.medlink.tn', true);
+        await p.go('/administratif/rendez-vous?dossier=ML-00010');
+        await p.shot('standard-dossier-introuvable.png');
+        await p.go('/administratif/rendez-vous?dossier=ml-000100');
+        await p.shot('standard-dossier-patient.png');
+        await p.follow('Prendre un rendez-vous');
+        await p.shot('standard-recherche-creneaux.png');
+        await p.eval(`document.querySelector('section button')?.click()`);
+        await sleep(1500);
+        await p.shot('standard-confirmation.png');
+        await p.press('Confirmer le rendez-vous');
+        await sleep(2000);
+        await p.shot('standard-rendez-vous-pris.png');
+    });
+}
+
 if (SET === 'rendez-vous-b2') {
     await session('rendez-vous-b-benali', 9345, async (p) => {
         await p.login('dr.benali@demo.medlink.tn', true);
