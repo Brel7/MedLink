@@ -89,3 +89,15 @@ it('links the appointment detail to the record', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->where('dossierUrl', route('praticien.patients.show', $this->patient, false)));
 });
+
+// Démonstration du sous-projet 5 : un praticien qui vient de recevoir son rôle n'a pas encore de fiche.
+it('explains a missing practitioner record instead of answering 403', function () {
+    $sansFiche = userWithRole(Role::Praticien);
+
+    $this->actingAs($sansFiche)->get(route('praticien.patients.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('praticien/patients/index')
+            ->where('fiche', false)
+            ->has('patients', 0));
+});

@@ -91,6 +91,20 @@ export default function DossierShow({ patient, code, validiteJours }: Props) {
                     >
                         {({ errors, processing }) => (
                             <>
+                                <div className="grid gap-1">
+                                    <p className="font-medium">
+                                        Contrôle d’identité requis
+                                    </p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Un code d’activation ne peut être remis
+                                        qu’à la personne elle-même. Demandez sa
+                                        carte d’identité ou son passeport,
+                                        vérifiez que le nom et la date de
+                                        naissance correspondent à ce dossier,
+                                        puis confirmez-le ici. Le bouton
+                                        d’émission du code apparaîtra ensuite.
+                                    </p>
+                                </div>
                                 <div className="flex items-start gap-3">
                                     <Checkbox
                                         id="identite_controlee"
