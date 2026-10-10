@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -35,6 +36,19 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureRateLimiters();
+        $this->configureRouteParameters();
+    }
+
+    /**
+     * Tout identifiant de route est un entier : une valeur hors format répond 404 sans requête en base.
+     * Contraintes globales, appliquées à toute route déclarée ensuite (RouteGuardTest le vérifie).
+     */
+    protected function configureRouteParameters(): void
+    {
+        Route::patterns(array_fill_keys([
+            'id', 'user', 'patient', 'praticien', 'clinique', 'specialite', 'fermeture', 'trajet',
+            'disponibilite', 'absence', 'rendezVous', 'document', 'compteRendu', 'alerte', 'regle', 'maintenance',
+        ], '[0-9]{1,18}'));
     }
 
     /** Limiteurs des rendez-vous : écritures (anti-abus de réservation) et recherche de créneaux. */

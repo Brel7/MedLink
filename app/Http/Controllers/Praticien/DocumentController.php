@@ -61,7 +61,10 @@ class DocumentController extends Controller
             ->update(['retire_le' => now()->utc(), 'retire_par_user_id' => $request->user()?->id]);
         abort_if($retire === 0, 403);
 
-        audit()->record('document.withdrawn', $document, context: $this->contexte($document));
+        audit()->record('document.withdrawn', $document, context: [
+            ...$this->contexte($document),
+            'retire_par_auteur' => $document->praticien_id === $request->user()?->praticien?->id,
+        ]);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Document retiré : le patient ne le voit plus.']);
 
         return to_route('praticien.patients.show', $document->patient_id);

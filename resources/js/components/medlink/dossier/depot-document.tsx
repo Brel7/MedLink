@@ -169,7 +169,7 @@ function Confirmation({
     );
 }
 
-/** Actions sur un document du dossier : télécharger pour tous, publier ou retirer pour l'auteur. */
+/** Actions sur un document du dossier : télécharger pour tous, publier pour l'auteur, retirer pour tout praticien du patient. */
 export function ActionsDocument({ document }: { document: DocumentDossier }) {
     return (
         <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +181,7 @@ export function ActionsDocument({ document }: { document: DocumentDossier }) {
             {document.actions && document.etat === 'depose' && (
                 <Confirmation document={document} action="publier" />
             )}
-            {document.actions && document.etat === 'publie' && (
+            {document.retirable && (
                 <Confirmation document={document} action="retirer" />
             )}
         </div>

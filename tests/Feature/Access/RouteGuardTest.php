@@ -100,3 +100,20 @@ it('requires a back-office limiter on every admin and DSI write', function () {
     expect($ecritures)->not->toBeEmpty()
         ->and($sansLimiteur)->toBe([]);
 });
+
+// Tout identifiant de route est contraint : une valeur hors format répond 404 sans atteindre la base.
+it('constrains every route parameter', function () {
+    // Paramètres non numériques des paquets d'authentification, contrôlés par eux-mêmes ; le lien de
+    // vérification d'email de Fortify est déclaré avant les contraintes globales, mais il est signé.
+    $exemptes = ['token', 'hash', 'path'];
+
+    $libres = applicationRoutes()
+        ->reject(fn ($route) => $route->getName() === 'verification.verify')
+        ->flatMap(fn ($route) => collect($route->parameterNames())
+            ->reject(fn (string $nom) => in_array($nom, $exemptes, true) || isset($route->wheres[$nom]))
+            ->map(fn (string $nom) => $route->uri()." {{$nom}}"))
+        ->values()
+        ->all();
+
+    expect($libres)->toBe([]);
+});

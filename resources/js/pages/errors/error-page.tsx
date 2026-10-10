@@ -11,13 +11,17 @@ const messages: Record<number, { title: string; text: string }> = {
         title: 'Page introuvable',
         text: 'Cette adresse ne correspond à aucune page. Vérifiez le lien ou revenez à l’accueil.',
     },
+    413: {
+        title: 'Fichier trop volumineux',
+        text: 'L’envoi dépasse la taille autorisée : un document du dossier ne peut pas dépasser 10 Mo. Réduisez le fichier, puis réessayez.',
+    },
     419: {
         title: 'Session expirée',
         text: 'Pour votre sécurité, votre session a expiré. Reconnectez-vous pour continuer.',
     },
     422: {
         title: 'Période indisponible',
-        text: 'La période demandée est en dehors de l’agenda : il couvre les quatre dernières semaines et les huit prochaines.',
+        text: 'La période demandée n’est pas disponible. L’agenda couvre les quatre dernières semaines et les huit prochaines ; les statistiques, une année au plus, avec une fin après le début.',
     },
     429: {
         title: 'Trop de tentatives',
