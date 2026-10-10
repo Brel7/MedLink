@@ -6,13 +6,25 @@ use App\Enums\Role;
 use App\Models\RendezVous;
 use Carbon\CarbonImmutable;
 
-/** Rendez-vous tel qu'affiché au patient (PAT-07) : instants en heure de Tunis, motif compris. */
+/** Rendez-vous tel qu'affiché au patient (PAT-07) ou au standard (ADM-07) : instants en heure de Tunis. */
 class RendezVousPresenter
 {
     public function __construct(private readonly BookingRules $rules) {}
 
-    /** @return array<string, mixed> */
+    /** @return array<string, mixed> Le motif compris : c'est le sien. */
     public function pourPatient(RendezVous $rdv, CarbonImmutable $now): array
+    {
+        return [...$this->commun($rdv), 'motif' => $rdv->motif, 'modifiable' => $this->rules->modifiablePar($rdv, Role::Patient, $now)];
+    }
+
+    /** @return array<string, mixed> Sans le motif, qui ne quitte jamais le serveur pour le standard. */
+    public function pourStandard(RendezVous $rdv, CarbonImmutable $now): array
+    {
+        return [...$this->commun($rdv), 'modifiable' => $this->rules->modifiablePar($rdv, Role::Administratif, $now)];
+    }
+
+    /** @return array<string, mixed> */
+    private function commun(RendezVous $rdv): array
     {
         $timezone = (string) config('medlink.agenda.timezone');
 
@@ -25,8 +37,6 @@ class RendezVousPresenter
             'clinique' => $rdv->clinique->only(['nom', 'couleur', 'adresse']),
             'praticienNom' => $rdv->praticien->user->name,
             'specialite' => $rdv->praticien->specialite->libelle,
-            'motif' => $rdv->motif,
-            'modifiable' => $this->rules->modifiablePar($rdv, Role::Patient, $now),
         ];
     }
 }

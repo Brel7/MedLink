@@ -1,9 +1,11 @@
 import type { LucideIcon } from 'lucide-react';
 import { index as referentielCliniques } from '@/routes/administratif/referentiel/cliniques';
 import { show as agendasAdministratif } from '@/routes/administratif/agendas';
+import { index as rendezVousAdministratif } from '@/routes/administratif/rendez-vous';
 import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
 import {
+    CalendarClock,
     CalendarDays,
     ClipboardList,
     FileText,
@@ -75,6 +77,13 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Créer les dossiers, remettre les codes d’activation, désactiver un compte.',
             icon: Users,
+        },
+        {
+            title: 'Rendez-vous',
+            description:
+                'Réserver, déplacer ou annuler un rendez-vous pour un patient, à partir de son numéro de dossier.',
+            icon: CalendarClock,
+            href: rendezVousAdministratif.url(),
         },
         {
             title: 'Référentiel',

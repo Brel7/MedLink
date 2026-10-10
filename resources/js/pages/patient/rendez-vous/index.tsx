@@ -4,7 +4,10 @@ import { useState } from 'react';
 import RendezVousController from '@/actions/App/Http/Controllers/Patient/RendezVousController';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
-import { Badge } from '@/components/ui/badge';
+import {
+    CarteRendezVous,
+    type RendezVousCarte,
+} from '@/components/medlink/rendez-vous/carte-rendez-vous';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -18,77 +21,8 @@ import {
 } from '@/components/ui/dialog';
 import { formatMoment } from '@/lib/dates';
 import { create } from '@/routes/patient/rendez-vous';
-import type { StatutRendezVous } from '@/types/rendez-vous';
 
-export type RendezVousPatient = {
-    id: number;
-    debut: string;
-    fin: string;
-    statut: StatutRendezVous;
-    annulePar: 'patient' | 'praticien' | 'administratif' | null;
-    clinique: { nom: string; couleur: string; adresse: string | null };
-    praticienNom: string;
-    specialite: string;
-    motif: string | null;
-    modifiable: boolean;
-};
-
-const ANNULE_PAR: Record<string, string> = {
-    patient: 'par vous',
-    praticien: 'par le praticien',
-    administratif: 'par la clinique',
-};
-
-function StatutBadge({ rdv }: { rdv: RendezVousPatient }) {
-    if (rdv.statut === 'annule') {
-        return (
-            <Badge variant="outline">
-                Annulé {rdv.annulePar ? ANNULE_PAR[rdv.annulePar] : ''}
-            </Badge>
-        );
-    }
-
-    if (rdv.statut === 'non_honore') {
-        return <Badge variant="destructive">Non honoré</Badge>;
-    }
-
-    return <Badge variant="secondary">Confirmé</Badge>;
-}
-
-export function CarteRendezVous({
-    rdv,
-    actions,
-}: {
-    rdv: RendezVousPatient;
-    actions?: React.ReactNode;
-}) {
-    return (
-        <li
-            className="grid gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_auto]"
-            style={{ borderLeft: `4px solid ${rdv.clinique.couleur}` }}
-        >
-            <div className="space-y-1 text-sm">
-                <p className="font-semibold first-letter:uppercase">
-                    {formatMoment(rdv.debut)}
-                </p>
-                <p>
-                    {rdv.praticienNom} · {rdv.specialite}
-                </p>
-                <p className="text-muted-foreground">
-                    Clinique {rdv.clinique.nom}
-                    {rdv.clinique.adresse ? ` — ${rdv.clinique.adresse}` : ''}
-                </p>
-                {rdv.motif && (
-                    <p className="text-muted-foreground">Motif : {rdv.motif}</p>
-                )}
-            </div>
-            <div className="flex flex-col items-start gap-2 sm:items-end">
-                <StatutBadge rdv={rdv} />
-                {actions}
-            </div>
-        </li>
-    );
-}
+export type RendezVousPatient = RendezVousCarte;
 
 function Annuler({ rdv }: { rdv: RendezVousPatient }) {
     return (
