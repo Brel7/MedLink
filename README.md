@@ -44,7 +44,21 @@ docker compose exec app npm run build
 
 Le service `scheduler` exécute les tâches planifiées : la commande `rendez-vous:rappels` envoie toutes les 15 minutes les rappels des rendez-vous qui commencent dans les 24 h.
 
-Le service `clamav` analyse les documents médicaux avant leur stockage. Il n'expose aucun port : seule l'application le joint, sur le réseau interne de Docker. Il occupe environ 1 Go de mémoire, et son premier démarrage télécharge les signatures, ce qui prend quelques minutes ; tant qu'il n'est pas prêt, les dépôts de documents sont refusés (« L'analyse antivirus est indisponible »). Les tests du vrai service se lancent à part : `docker compose exec app php artisan test --group=clamav`.
+Le service `clamav` analyse les documents médicaux avant leur stockage. Il n'expose aucun port : seule l'application le joint, sur le réseau interne de Docker. Il occupe environ 1 Go de mémoire, et son premier démarrage télécharge les signatures, ce qui prend quelques minutes ; tant qu'il n'est pas prêt, les dépôts de documents sont refusés (« L’analyse antivirus est indisponible »). Les tests du vrai service se lancent à part : `docker compose exec app php artisan test --group=clamav`.
+
+Les fichiers des documents sont chiffrés sur le disque (AES-256-GCM) avec une clé qui leur est propre, `MEDLINK_FILES_KEY`, distincte de `APP_KEY` : l'application refuse de démarrer le coffre sans elle, ou si elle est égale à `APP_KEY`. Pour la créer :
+
+```bash
+echo "MEDLINK_FILES_KEY=base64:$(openssl rand -base64 32)" >> .env
+```
+
+Rotation de cette clé :
+
+1. générer une nouvelle clé comme ci-dessus ;
+2. placer l'ancienne valeur dans `MEDLINK_FILES_PREVIOUS_KEYS` (plusieurs clés séparées par des virgules) et la nouvelle dans `MEDLINK_FILES_KEY` ;
+3. redémarrer `app` et `queue` (`docker compose restart app queue`) : les fichiers restent lisibles grâce à l'ancienne clé ;
+4. lancer `docker compose exec app php artisan documents:rechiffrer`, qui réécrit chaque fichier avec la nouvelle clé et vérifie son empreinte ;
+5. si la commande se termine sans erreur, retirer l'ancienne clé de `MEDLINK_FILES_PREVIOUS_KEYS` et redémarrer à nouveau. Si elle signale des documents altérés, garder l'ancienne clé et examiner ces fichiers.
 
 Rechargement à chaud pendant le développement : `docker compose up -d node` (serveur Vite sur le port 5173), puis `docker compose stop node` pour revenir aux assets compilés.
 
