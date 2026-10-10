@@ -443,6 +443,26 @@ if (SET === 'rendez-vous-deplacement') {
     });
 }
 
+// Contrôle du thème sombre : la liste déroulante native doit suivre le thème (pas de blanc sur blanc).
+if (SET === 'listes-sombres') {
+    await session(
+        'listes-sombres',
+        9352,
+        async (p) => {
+            await p.login('patient@demo.medlink.tn');
+            await p.go('/patient/rendez-vous/nouveau');
+            console.log(
+                await p.eval(`(() => { const s = document.querySelector('#filtre-specialite');
+                    const o = s.querySelector('option');
+                    return JSON.stringify({ schema: getComputedStyle(s).colorScheme, texte: getComputedStyle(s).color,
+                        optionFond: getComputedStyle(o).backgroundColor, optionTexte: getComputedStyle(o).color }); })()`),
+            );
+            await p.shot('liste-sombre.png');
+        },
+        'dark',
+    );
+}
+
 if (SET === 'rendez-vous-b2') {
     await session('rendez-vous-b-benali', 9345, async (p) => {
         await p.login('dr.benali@demo.medlink.tn', true);
