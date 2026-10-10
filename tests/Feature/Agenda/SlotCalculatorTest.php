@@ -242,3 +242,56 @@ it('hides every slot an appointment overlaps after the specialty duration change
         '2026-10-12 08:00', '2026-10-12 08:30', '2026-10-12 09:30',
     ]);
 });
+
+/** @return Collection<int, Slot> */
+function creneauxOuverts(Praticien|array $fiches, string $from, string $to, ?string $clinique = null): Collection
+{
+    return app(SlotCalculator::class)->ouverts(
+        collect(is_array($fiches) ? $fiches : [$fiches]),
+        tunis($from),
+        tunis($to),
+        $clinique ? Clinique::where('nom', $clinique)->sole() : null,
+    );
+}
+
+it('lists open slots including past and booked ones, which the bookable slots exclude', function () {
+    Carbon::setTestNow(tunis('2026-10-12 08:50'));
+    plage($this->fiche, 'Tunis', 1, 480, 600);
+    rdv($this->fiche, 'Tunis', '2026-10-12 09:20', '2026-10-12 09:40');
+
+    expect(debuts(creneauxOuverts($this->fiche, '2026-10-12', '2026-10-13')))->toBe([
+        '2026-10-12 08:00', '2026-10-12 08:20', '2026-10-12 08:40',
+        '2026-10-12 09:00', '2026-10-12 09:20', '2026-10-12 09:40',
+    ])->and(debuts(creneaux($this->fiche, '2026-10-12', '2026-10-13')))->toBe([
+        '2026-10-12 09:00', '2026-10-12 09:40',
+    ]);
+});
+
+it('does not cap open slots at the booking horizon', function () {
+    plage($this->fiche, 'Tunis', 1, 480, 500);
+
+    expect(creneauxOuverts($this->fiche, '2027-03-01', '2027-03-02'))->toHaveCount(1)
+        ->and(creneaux($this->fiche, '2027-03-01', '2027-03-02'))->toBeEmpty();
+});
+
+it('still removes absences, closures and disabled records from open slots', function () {
+    $fiche = praticienWithFiche(['Tunis', 'Sousse'])->praticien;
+    plage($fiche, 'Tunis', 1, 480, 540);
+    plage($fiche, 'Sousse', 1, 600, 660);
+    Absence::create(['praticien_id' => $fiche->id, 'clinique_id' => Clinique::where('nom', 'Tunis')->value('id'), 'debut' => tunis('2026-10-12 08:20'), 'fin' => tunis('2026-10-12 08:40')]);
+    Fermeture::create(['clinique_id' => Clinique::where('nom', 'Sousse')->value('id'), 'date' => '2026-10-12', 'libelle' => 'Fermeture']);
+
+    expect(debuts(creneauxOuverts($fiche, '2026-10-12', '2026-10-13')))->toBe(['2026-10-12 08:00', '2026-10-12 08:40']);
+
+    $fiche->user->forceFill(['status' => UserStatus::Disabled])->save();
+    expect(creneauxOuverts($fiche, '2026-10-12', '2026-10-13'))->toBeEmpty();
+});
+
+it('counts a cancelled appointment slot as open and keeps the clinic filter', function () {
+    $sousse = praticienWithFiche(['Sousse'])->praticien;
+    plage($this->fiche, 'Tunis', 1, 480, 500);
+    plage($sousse, 'Sousse', 1, 480, 500);
+
+    expect(creneauxOuverts([$this->fiche, $sousse], '2026-10-12', '2026-10-13'))->toHaveCount(2)
+        ->and(creneauxOuverts([$this->fiche, $sousse], '2026-10-12', '2026-10-13', 'Sousse')->pluck('praticienId')->all())->toBe([$sousse->id]);
+});
