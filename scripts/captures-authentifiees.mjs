@@ -339,3 +339,61 @@ if (SET === 'rendez-vous-a') {
         await p.shot('email-confirmation-mailpit.png');
     });
 }
+
+if (SET === 'rendez-vous-b') {
+    await session('rendez-vous-b-patient', 9342, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/patient/rendez-vous');
+        await p.shot('mes-rendez-vous-actions.png');
+        await p.press('Annuler');
+        await p.shot('annulation-confirmation.png');
+        await p.press('Annuler le rendez-vous');
+        await sleep(1500);
+        await p.shot('annulation-effectuee.png');
+        await p.go('/patient/rendez-vous/nouveau');
+        const benali = await p.eval(
+            `[...document.querySelectorAll('#filtre-praticien option')].find((o) => o.textContent.includes('Ben Ali'))?.value`,
+        );
+        await p.go(`/patient/rendez-vous/nouveau?praticien=${benali}`);
+        await p.eval(`document.querySelector('section button')?.click()`);
+        await sleep(1500);
+        await p.eval(`(() => { const el = document.querySelector('#motif');
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+            setter.call(el, 'Renouvellement d’ordonnance');
+            el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await p.press('Confirmer le rendez-vous');
+        await sleep(1500);
+    });
+
+    await session('rendez-vous-b-haddad', 9343, async (p) => {
+        await p.login('dr.haddad@demo.medlink.tn', true);
+        await p.go('/praticien/agenda');
+        await p.eval(
+            `[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? '').includes('notification'))?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`,
+        );
+        await sleep(2500);
+        await p.shot('cloche-praticien-annulation.png');
+    });
+}
+
+if (SET === 'rendez-vous-b2') {
+    await session('rendez-vous-b-benali', 9345, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/agenda');
+        await p.shot('agenda-praticien-rendez-vous.png');
+        await p.eval(
+            `document.querySelector('a[href*="/praticien/rendez-vous/"]')?.click()`,
+        );
+        await sleep(3500);
+        await p.shot('detail-rendez-vous-praticien.png');
+        await p.press('Annuler le rendez-vous');
+        await p.shot('annulation-praticien-confirmation.png');
+        await p.eval(
+            `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.includes('Annuler le rendez-vous'))?.click()`,
+        );
+        await sleep(4000);
+        await p.eval(`location.href = 'http://localhost:8025/view/latest'`);
+        await sleep(3500);
+        await p.shot('email-annulation-propositions.png');
+    });
+}
