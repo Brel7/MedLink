@@ -5,6 +5,7 @@ namespace App\Activation;
 use App\Models\Patient;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use LogicException;
 
 /**
  * Émet le code d'activation remis en clinique (RG-09, ADM-04). Le code n'est stocké que haché
@@ -20,6 +21,11 @@ class ActivationCodeIssuer
     /** Retourne le code en clair au format XXXXX-XXXXX. */
     public function issue(Patient $patient): string
     {
+        // RG-09 : pas de code sans contrôle de l'identité sur pièce, en clinique.
+        if ($patient->identite_controlee_le === null) {
+            throw new LogicException("L'identité du dossier {$patient->record_number} n'a pas été contrôlée sur pièce.");
+        }
+
         $code = $this->generate();
 
         DB::transaction(function () use ($patient, $code) {

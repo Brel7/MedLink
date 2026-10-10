@@ -26,6 +26,8 @@ class PatientRecordSeeder extends Seeder
                 'first_name' => $first,
                 'last_name' => $last,
                 'birth_date' => $birth,
+                // Dossiers de démonstration : identité réputée contrôlée en clinique (RG-09).
+                'identite_controlee_le' => now(),
             ]);
         }
     }

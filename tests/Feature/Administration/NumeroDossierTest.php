@@ -1,6 +1,10 @@
 <?php
 
 use App\Models\Patient;
+use Illuminate\Support\Facades\DB;
+
+// La séquence n'est pas annulée par le rollback des tests : on la remet au départ avant chaque test.
+beforeEach(fn () => DB::statement("select setval('patients_record_seq', 101, false)"));
 
 /** Spec SP5 R6 : le numéro d'un nouveau dossier suit le plus grand numéro existant, sans collision. */
 it('numbers a new record after the highest existing number', function () {
