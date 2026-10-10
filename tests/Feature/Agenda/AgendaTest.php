@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Role;
+use App\Models\RendezVous;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
@@ -102,3 +103,23 @@ it('is forbidden to other roles', function (Role $role) {
         ->get(route('praticien.agenda'))
         ->assertForbidden();
 })->with([Role::Administratif, Role::Patient, Role::Dsi]);
+
+it('shows booked appointments with the reason and hides their slot', function () {
+    $fiche = $this->benali->praticien;
+    $debut = CarbonImmutable::parse('2026-10-12 08:00', 'Africa/Tunis');
+    $rdv = RendezVous::factory()->create([
+        'praticien_id' => $fiche->id,
+        'clinique_id' => $fiche->cliniques()->where('nom', 'Tunis')->value('cliniques.id'),
+        'debut' => $debut, 'fin' => $debut->addMinutes(20), 'motif' => 'Renouvellement',
+    ]);
+
+    $this->actingAs($this->benali)
+        ->get(route('praticien.agenda'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('agenda.rendezVous.0.id', $rdv->id)
+            ->where('agenda.rendezVous.0.debut', '2026-10-12T08:00:00+01:00')
+            ->where('agenda.rendezVous.0.motif', 'Renouvellement')
+            ->where('agenda.rendezVous.0.statut', 'confirme')
+            ->has('agenda.rendezVous.0.patientNom')
+            ->where('agenda.creneaux.0.debut', '2026-10-12T08:20:00+01:00'));
+});

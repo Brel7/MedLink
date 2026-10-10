@@ -152,6 +152,23 @@ class BookingService
         return $nouveau;
     }
 
+    /** Rendez-vous confirmé dont l'heure est passée, sans le patient (statistiques d'absentéisme, OBJ-5). */
+    public function marquerNonHonore(RendezVous $rdv, User $auteur): void
+    {
+        $role = $auteur->primaryRole() ?? abort(403);
+        $now = CarbonImmutable::now();
+
+        $modifie = $role === Role::Praticien && RendezVous::query()
+            ->whereKey($rdv->id)
+            ->where('statut', StatutRendezVous::Confirme->value)
+            ->where('debut', '<=', $now->utc())
+            ->update(['statut' => StatutRendezVous::NonHonore->value, 'updated_at' => $now->utc()]) === 1;
+
+        abort_unless($modifie, 403);
+
+        audit()->record('rendez_vous.no_show', $rdv->refresh(), context: $this->contexte($rdv, $role));
+    }
+
     /** Le délai de 24 h a son propre message ; tout autre cas (passé, annulé, DSI) est un refus 403. */
     private function autoriser(RendezVous $rdv, Role $role, CarbonImmutable $now): void
     {

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import type { Agenda, AgendaClinique } from '@/types/agenda';
+import type { Agenda, AgendaClinique, AgendaRendezVous } from '@/types/agenda';
 
 /** Grille de 07:00 à 21:00, 64 px par heure. */
 const START = 7 * 60;
@@ -69,9 +69,16 @@ type Props = {
     /** Construit l'adresse d'une autre période (même page, autre date ou autre vue). */
     hrefFor: (query: { vue: string; date: string }) => string;
     today: string;
+    /** Adresse du détail d'un rendez-vous (praticien seulement) ; sans elle, les blocs ne sont pas cliquables. */
+    hrefRendezVous?: (id: number) => string;
 };
 
-export default function AgendaView({ agenda, hrefFor, today }: Props) {
+export default function AgendaView({
+    agenda,
+    hrefFor,
+    today,
+    hrefRendezVous,
+}: Props) {
     const [masquees, setMasquees] = useState<number[]>([]);
     const cliniques = new Map<number, AgendaClinique>(
         agenda.cliniques.map((c) => [c.id, c]),
@@ -82,6 +89,9 @@ export default function AgendaView({ agenda, hrefFor, today }: Props) {
     );
     const visibles = agenda.creneaux.filter(
         (c) => !masquees.includes(c.cliniqueId),
+    );
+    const rendezVous = agenda.rendezVous.filter(
+        (r) => !masquees.includes(r.cliniqueId),
     );
 
     const toggle = (id: number) =>
@@ -214,6 +224,8 @@ export default function AgendaView({ agenda, hrefFor, today }: Props) {
                 <p className="ml-auto text-sm text-muted-foreground">
                     {visibles.length}{' '}
                     {visibles.length > 1 ? 'créneaux libres' : 'créneau libre'}
+                    {' · '}
+                    {rendezVous.length} rendez-vous
                 </p>
             </div>
 
@@ -283,7 +295,11 @@ export default function AgendaView({ agenda, hrefFor, today }: Props) {
                             creneaux={visibles.filter(
                                 (c) => dateOf(c.debut) === jour,
                             )}
+                            rendezVous={rendezVous.filter(
+                                (r) => dateOf(r.debut) === jour,
+                            )}
                             cliniques={cliniques}
+                            hrefRendezVous={hrefRendezVous}
                         />
                     ))}
                 </div>
@@ -296,12 +312,16 @@ function DayColumn({
     jour,
     agenda,
     creneaux,
+    rendezVous,
     cliniques,
+    hrefRendezVous,
 }: {
     jour: string;
     agenda: Agenda;
     creneaux: Agenda['creneaux'];
+    rendezVous: AgendaRendezVous[];
     cliniques: Map<number, AgendaClinique>;
+    hrefRendezVous?: (id: number) => string;
 }) {
     const fermetures = agenda.fermetures.filter((f) => f.date === jour);
     const absences = agenda.absences.filter(
@@ -388,6 +408,52 @@ function DayColumn({
                         <span className="text-muted-foreground">
                             {clinique?.nom}
                         </span>
+                    </div>
+                );
+            })}
+
+            {rendezVous.map((rdv) => {
+                const clinique = cliniques.get(rdv.cliniqueId);
+                const nonHonore = rdv.statut === 'non_honore';
+                const label = `Rendez-vous${nonHonore ? ' non honoré' : ''}, ${formatDay(jour, 'long')}, ${hhmm(rdv.debut)} à ${hhmm(rdv.fin)}, ${rdv.patientNom}, ${clinique?.nom}`;
+                const className = cn(
+                    'absolute inset-x-1 overflow-hidden rounded-sm px-1.5 text-[11px] leading-[19px] font-medium text-white',
+                    nonHonore && 'line-through opacity-60',
+                    hrefRendezVous &&
+                        'hover:ring-2 hover:ring-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                );
+                const style = {
+                    ...blockStyle(minutesOf(rdv.debut), minutesOf(rdv.fin)),
+                    backgroundColor: clinique?.couleur,
+                };
+                const contenu = (
+                    <>
+                        <span className="tabular-nums">{hhmm(rdv.debut)}</span>{' '}
+                        {rdv.patientNom}
+                    </>
+                );
+
+                return hrefRendezVous ? (
+                    <Link
+                        key={rdv.id}
+                        href={hrefRendezVous(rdv.id)}
+                        aria-label={label}
+                        title={label}
+                        className={className}
+                        style={style}
+                    >
+                        {contenu}
+                    </Link>
+                ) : (
+                    <div
+                        key={rdv.id}
+                        role="img"
+                        aria-label={label}
+                        title={label}
+                        className={className}
+                        style={style}
+                    >
+                        {contenu}
                     </div>
                 );
             })}

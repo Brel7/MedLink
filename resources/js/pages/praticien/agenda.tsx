@@ -4,6 +4,7 @@ import AgendaView from '@/components/medlink/agenda/agenda-view';
 import { Button } from '@/components/ui/button';
 import { todayInTunis } from '@/lib/dates';
 import { agenda as agendaRoute } from '@/routes/praticien';
+import { show as rendezVousShow } from '@/routes/praticien/rendez-vous';
 import { index as disponibilites } from '@/routes/praticien/disponibilites';
 import type { Agenda } from '@/types/agenda';
 
@@ -46,6 +47,7 @@ export default function AgendaPage({
                         agenda={agenda}
                         today={todayInTunis()}
                         hrefFor={(query) => agendaRoute.url({ query })}
+                        hrefRendezVous={(id) => rendezVousShow.url(id)}
                     />
                 )}
             </div>

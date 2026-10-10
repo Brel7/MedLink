@@ -17,7 +17,7 @@ class AgendaController extends Controller
 
         return Inertia::render('praticien/agenda', [
             'fiche' => $fiche !== null,
-            'agenda' => $fiche === null ? null : $presenter->for($fiche, $request->vue(), $request->jour()),
+            'agenda' => $fiche === null ? null : $presenter->for($fiche, $request->vue(), $request->jour(), avecMotif: true),
         ]);
     }
 }
