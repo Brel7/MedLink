@@ -143,3 +143,37 @@ it('records recovery codes regeneration', function () {
 
     expect(AuditLog::where('action', 'account.recovery_codes_regenerated')->count())->toBe(1);
 });
+
+// Poste partagé (démonstration du sous-projet 5) : la page demandée avant la connexion n'est rouverte
+// que si le compte qui se connecte y a accès ; sinon il arrive dans son propre espace, sans 403.
+it('ignores a page of another role space remembered before a 2FA login', function () {
+    $dsi = staff(Role::Dsi, withMfa: true);
+
+    $this->get('/administratif/comptes')->assertRedirect(route('login'));
+    $this->post(route('login.store'), ['email' => $dsi->email, 'password' => 'password'])
+        ->assertRedirect(route('two-factor.login'));
+
+    $this->post(route('two-factor.login.store'), ['code' => currentOtp($dsi)])
+        ->assertRedirect(route('dsi.dashboard'));
+    $this->assertAuthenticatedAs($dsi);
+});
+
+it('reopens a page of the own role space remembered before a 2FA login', function () {
+    $dsi = staff(Role::Dsi, withMfa: true);
+
+    $this->get('/dsi/roles')->assertRedirect(route('login'));
+    $this->post(route('login.store'), ['email' => $dsi->email, 'password' => 'password']);
+
+    $this->post(route('two-factor.login.store'), ['code' => currentOtp($dsi)])
+        ->assertRedirect('/dsi/roles');
+});
+
+it('ignores a page of another role space remembered before a login without 2FA', function () {
+    $patient = User::factory()->create();
+    $patient->assignRole(Role::Patient->value);
+
+    $this->get('/praticien/agenda')->assertRedirect(route('login'));
+
+    $this->post(route('login.store'), ['email' => $patient->email, 'password' => 'password'])
+        ->assertRedirect(route('patient.dashboard'));
+});
