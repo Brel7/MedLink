@@ -98,3 +98,25 @@ it('is reserved to patients', function () {
         ->post(route('patient.rendez-vous.store'), reservation())
         ->assertForbidden();
 });
+
+it('ignores a patient id injected in the form', function () {
+    $autre = Patient::factory()->create();
+
+    $this->actingAs($this->compte)
+        ->post(route('patient.rendez-vous.store'), reservation(['patient_id' => $autre->id]))
+        ->assertSessionHasNoErrors();
+
+    expect(RendezVous::sole()->patient_id)->toBe($this->patient->id);
+});
+
+it('throttles bookings to 10 per minute per account', function () {
+    foreach (range(1, 10) as $essai) {
+        $this->actingAs($this->compte)
+            ->post(route('patient.rendez-vous.store'), reservation(['debut' => 'forgé']))
+            ->assertRedirect();
+    }
+
+    $this->actingAs($this->compte)
+        ->post(route('patient.rendez-vous.store'), reservation(['debut' => 'forgé']))
+        ->assertTooManyRequests();
+});

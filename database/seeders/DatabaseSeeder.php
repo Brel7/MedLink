@@ -17,6 +17,7 @@ class DatabaseSeeder extends Seeder
             DemoStaffSeeder::class,
             ReferentielSeeder::class,
             AgendaDemoSeeder::class,
+            RendezVousDemoSeeder::class,
         ]);
     }
 }

@@ -24,7 +24,7 @@ function Rappels({ actifs }: { actifs: boolean }) {
             <Heading
                 variant="small"
                 title="Rappels"
-                description="Un email la veille de chaque rendez-vous : date, heure et clinique, sans donnée médicale"
+                description="Un email 24 h avant chaque rendez-vous : date, heure et clinique, sans donnée médicale"
             />
             <div className="flex items-center gap-3">
                 <Checkbox

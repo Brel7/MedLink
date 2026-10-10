@@ -11,6 +11,6 @@ Route::middleware(['role:administratif', 'permission:rendez-vous.manage-any'])
         Route::get('/', [RendezVousController::class, 'index'])->middleware('throttle:creneaux')->name('index');
         Route::get('dossiers/{patient}/nouveau', [RendezVousController::class, 'create'])->middleware('throttle:creneaux')->name('create');
         Route::post('dossiers/{patient}', [RendezVousController::class, 'store'])->middleware('throttle:rendez-vous')->name('store');
-        Route::delete('{rendezVous}', [RendezVousController::class, 'destroy'])->name('destroy');
+        Route::delete('{rendezVous}', [RendezVousController::class, 'destroy'])->middleware('throttle:rendez-vous')->name('destroy');
         Route::post('{rendezVous}/deplacer', [RendezVousController::class, 'move'])->middleware('throttle:rendez-vous')->name('move');
     });

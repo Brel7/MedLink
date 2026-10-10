@@ -73,17 +73,17 @@ it('is forbidden to practitioners and patients', function (Role $role) {
 it('shows booked appointments to the front desk without the reason', function () {
     $fiche = $this->haddad->praticien;
     $debut = CarbonImmutable::parse('2026-10-13 09:00', 'Africa/Tunis');
-    RendezVous::factory()->create([
+    $rdv = RendezVous::factory()->create([
         'praticien_id' => $fiche->id,
         'clinique_id' => $fiche->cliniques()->value('cliniques.id'),
         'debut' => $debut, 'fin' => $debut->addMinutes(30), 'motif' => 'Palpitations',
     ]);
 
+    // Les rendez-vous de démonstration du seeder peuvent aussi figurer dans la semaine.
     $this->actingAs($this->admin)
         ->get(route('administratif.agendas.show', ['praticien' => $this->haddad->id]))
         ->assertInertia(fn (Assert $page) => $page
-            ->has('agenda.rendezVous', 1)
-            ->has('agenda.rendezVous.0.patientNom')
-            ->missing('agenda.rendezVous.0.motif'))
+            ->where('agenda.rendezVous', fn ($liste) => collect($liste)->contains('id', $rdv->id)
+                && collect($liste)->every(fn ($r) => isset($r['patientNom']) && ! array_key_exists('motif', $r))))
         ->assertDontSee('Palpitations');
 });
