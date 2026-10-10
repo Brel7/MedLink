@@ -4,6 +4,7 @@ import { show as agendasAdministratif } from '@/routes/administratif/agendas';
 import { index as comptesAdministratif } from '@/routes/administratif/comptes';
 import { index as dossiersAdministratif } from '@/routes/administratif/dossiers';
 import { index as rendezVousAdministratif } from '@/routes/administratif/rendez-vous';
+import { index as supervisionAdministratif } from '@/routes/administratif/supervision';
 import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
 import { index as documentsPatient } from '@/routes/patient/documents';
@@ -119,6 +120,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Activité des trois cliniques, sans aucun contenu médical.',
             icon: LineChart,
+            href: supervisionAdministratif.url(),
         },
     ],
     dsi: [

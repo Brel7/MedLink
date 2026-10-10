@@ -3,6 +3,7 @@
 use App\Http\Controllers\Administratif\CompteController;
 use App\Http\Controllers\Administratif\DossierPatientController;
 use App\Http\Controllers\Administratif\RendezVousController;
+use App\Http\Controllers\Administratif\SupervisionController;
 use Illuminate\Support\Facades\Route;
 
 // Comptes (ADM-02) : création sans rôle, désactivation sans suppression, mot de passe temporaire.
@@ -47,4 +48,12 @@ Route::middleware(['role:administratif', 'permission:rendez-vous.manage-any'])
         Route::post('dossiers/{patient}', [RendezVousController::class, 'store'])->middleware('throttle:rendez-vous')->name('store');
         Route::delete('{rendezVous}', [RendezVousController::class, 'destroy'])->middleware('throttle:rendez-vous')->name('destroy');
         Route::post('{rendezVous}/deplacer', [RendezVousController::class, 'move'])->middleware('throttle:rendez-vous')->name('move');
+    });
+
+// Supervision (ADM-05, ADM-06) : indicateurs d'activité et export anonymisé, sans nom ni contenu médical.
+Route::middleware(['role:administratif', 'permission:statistiques.view'])
+    ->prefix('administratif/supervision')
+    ->name('administratif.supervision.')
+    ->group(function () {
+        Route::get('/', [SupervisionController::class, 'index'])->middleware('throttle:creneaux')->name('index');
     });
