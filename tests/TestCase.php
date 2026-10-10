@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\Dossier\Antivirus;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Fortify\Features;
 use Tests\Support\FauxAntivirus;
 
@@ -18,6 +19,9 @@ abstract class TestCase extends BaseTestCase
 
         // Ni du service clamd : seuls les tests du groupe clamav parlent au vrai antivirus.
         $this->app->instance(Antivirus::class, FauxAntivirus::sain());
+
+        // Ni du disque privé de l'application : un test qui dépose un document n'y laisse aucun fichier.
+        Storage::fake('local');
     }
 
     protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
