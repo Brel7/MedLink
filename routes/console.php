@@ -16,3 +16,9 @@ Schedule::command('sauvegardes:creer')
     ->dailyAt((string) config('medlink.sauvegardes.heure'))
     ->timezone((string) config('medlink.agenda.timezone'))
     ->withoutOverlapping(60);
+
+// Vérification de la copie hors site (SEC-11) : relecture de l'empreinte, nouvel envoi si la copie manque.
+Schedule::command('sauvegardes:verifier')
+    ->dailyAt((string) config('medlink.sauvegardes.verification'))
+    ->timezone((string) config('medlink.agenda.timezone'))
+    ->withoutOverlapping(60);
