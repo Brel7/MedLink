@@ -68,14 +68,14 @@ it('refuses a file that is not really a PDF, JPEG or PNG', function (string $nom
     'texte nommé .png' => ['radio.png', 'pas une image'],
 ]);
 
-it('refuses an empty file or one over 10 MB', function (int $taille) {
+it('refuses an empty file or one over 10 MB', function (int $taille, string $motif) {
     $contenu = $taille === 0 ? '' : "%PDF-1.4\n".str_repeat('a', $taille - 9);
 
     expect(($this->erreur)('bilan.pdf', $contenu))->toBe($this->messageFormat)
         ->and(Storage::disk('local')->allFiles('documents'))->toBeEmpty()
-        ->and(AuditLog::where('action', 'document.rejected')->sole()->context['motif_refus'])->toBe('taille')
+        ->and(AuditLog::where('action', 'document.rejected')->sole()->context['motif_refus'])->toBe($motif)
         ->and($this->antivirus->analyses())->toBeEmpty();
-})->with(['vide' => [0], '10 Mo + 1 octet' => [10240 * 1024 + 1]]);
+})->with(['vide' => [0, 'vide'], '10 Mo + 1 octet' => [10240 * 1024 + 1, 'taille']]);
 
 it('accepts a file of exactly 10 MB', function () {
     $document = ($this->deposer)('bilan.pdf', "%PDF-1.4\n".str_repeat('a', 10240 * 1024 - 9));
@@ -86,7 +86,7 @@ it('accepts a file of exactly 10 MB', function () {
 it('blocks an infected file and logs the detection', function () {
     app()->instance(Antivirus::class, FauxAntivirus::infecte('Eicar-Test-Signature'));
 
-    expect(($this->erreur)('bilan.pdf', $this->pdf))->toBe('Ce fichier a été bloqué par l\'analyse antivirus.')
+    expect(($this->erreur)('bilan.pdf', $this->pdf))->toBe('Ce fichier a été bloqué par l’analyse antivirus.')
         ->and(Storage::disk('local')->allFiles('documents'))->toBeEmpty()
         ->and(Document::count())->toBe(0)
         ->and(AuditLog::where('action', 'document.virus_detected')->sole()->context['signature'])->toBe('Eicar-Test-Signature');
@@ -95,7 +95,7 @@ it('blocks an infected file and logs the detection', function () {
 it('refuses to store anything while the antivirus is unavailable', function () {
     app()->instance(Antivirus::class, FauxAntivirus::indisponible());
 
-    expect(($this->erreur)('bilan.pdf', $this->pdf))->toBe('L\'analyse antivirus est indisponible, réessayez dans quelques minutes.')
+    expect(($this->erreur)('bilan.pdf', $this->pdf))->toBe('L’analyse antivirus est indisponible, réessayez dans quelques minutes.')
         ->and(Storage::disk('local')->allFiles('documents'))->toBeEmpty()
         ->and(Document::count())->toBe(0)
         ->and(AuditLog::where('action', 'document.rejected')->sole()->context['motif_refus'])->toBe('antivirus_indisponible');

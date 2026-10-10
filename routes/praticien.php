@@ -4,6 +4,7 @@ use App\Http\Controllers\Agenda\AbsenceController;
 use App\Http\Controllers\Agenda\AgendaController;
 use App\Http\Controllers\Agenda\DisponibiliteController;
 use App\Http\Controllers\Praticien\CompteRenduController;
+use App\Http\Controllers\Praticien\DocumentController;
 use App\Http\Controllers\Praticien\PatientController;
 use App\Http\Controllers\Praticien\RendezVousController;
 use Illuminate\Support\Facades\Route;
@@ -38,5 +39,11 @@ Route::middleware('role:praticien')->prefix('praticien')->name('praticien.')->gr
         Route::post('patients/{patient}/comptes-rendus', [CompteRenduController::class, 'store'])->middleware('throttle:dossier')->name('comptes-rendus.store');
         Route::get('comptes-rendus/{compteRendu}', [CompteRenduController::class, 'show'])->middleware('throttle:creneaux')->name('comptes-rendus.show');
         Route::post('comptes-rendus/{compteRendu}/versions', [CompteRenduController::class, 'update'])->middleware('throttle:dossier')->name('comptes-rendus.update');
+
+        // Documents (PRA-06) : chaque dépôt passe par le contrôle du format et l'antivirus.
+        Route::post('patients/{patient}/documents', [DocumentController::class, 'store'])->middleware('throttle:documents')->name('documents.store');
+        Route::post('documents/{document}/publier', [DocumentController::class, 'publish'])->middleware('throttle:dossier')->name('documents.publish');
+        Route::post('documents/{document}/retirer', [DocumentController::class, 'withdraw'])->middleware('throttle:dossier')->name('documents.withdraw');
+        Route::get('documents/{document}/telecharger', [DocumentController::class, 'download'])->middleware('throttle:telechargements')->name('documents.download');
     });
 });

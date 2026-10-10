@@ -44,6 +44,9 @@ class AppServiceProvider extends ServiceProvider
         // Dossier médical : écritures de comptes-rendus, publication et retrait de documents.
         RateLimiter::for('dossier', fn (Request $request) => Limit::perMinute(20)->by('dossier|'.($request->user()->id ?? $request->ip())));
         RateLimiter::for('creneaux', fn (Request $request) => Limit::perMinute(60)->by('creneaux|'.($request->user()->id ?? $request->ip())));
+        // Documents : chaque dépôt passe par l'antivirus ; les téléchargements déchiffrent des fichiers.
+        RateLimiter::for('documents', fn (Request $request) => Limit::perMinute(10)->by('documents|'.($request->user()->id ?? $request->ip())));
+        RateLimiter::for('telechargements', fn (Request $request) => Limit::perMinute(30)->by('telechargements|'.($request->user()->id ?? $request->ip())));
     }
 
     /**

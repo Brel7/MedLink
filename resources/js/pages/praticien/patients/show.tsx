@@ -2,6 +2,10 @@ import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import Heading from '@/components/heading';
+import {
+    ActionsDocument,
+    DepotDocument,
+} from '@/components/medlink/dossier/depot-document';
 import { EditeurCompteRendu } from '@/components/medlink/dossier/editeur-compte-rendu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -133,6 +137,7 @@ export default function DossierPatient({
                     titre="Résultats et documents"
                     vide="Aucun document dans ce dossier."
                     estVide={documents.length === 0}
+                    action={<DepotDocument patientId={patient.id} />}
                 >
                     <ul className="divide-y rounded-lg border text-sm">
                         {documents.map((doc) => (
@@ -150,15 +155,18 @@ export default function DossierPatient({
                                         {doc.auteur}
                                     </p>
                                 </div>
-                                <Badge
-                                    variant={
-                                        doc.etat === 'publie'
-                                            ? 'default'
-                                            : 'secondary'
-                                    }
-                                >
-                                    {ETATS[doc.etat]}
-                                </Badge>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Badge
+                                        variant={
+                                            doc.etat === 'publie'
+                                                ? 'default'
+                                                : 'secondary'
+                                        }
+                                    >
+                                        {ETATS[doc.etat]}
+                                    </Badge>
+                                    <ActionsDocument document={doc} />
+                                </div>
                             </li>
                         ))}
                     </ul>

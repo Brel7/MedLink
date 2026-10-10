@@ -21,9 +21,9 @@ class DepotDocument
 {
     public const MESSAGE_FORMAT = 'Formats acceptés : PDF, JPEG ou PNG, 10 Mo au plus.';
 
-    public const MESSAGE_VIRUS = 'Ce fichier a été bloqué par l\'analyse antivirus.';
+    public const MESSAGE_VIRUS = 'Ce fichier a été bloqué par l’analyse antivirus.';
 
-    public const MESSAGE_INDISPONIBLE = 'L\'analyse antivirus est indisponible, réessayez dans quelques minutes.';
+    public const MESSAGE_INDISPONIBLE = 'L’analyse antivirus est indisponible, réessayez dans quelques minutes.';
 
     public function __construct(private readonly Antivirus $antivirus, private readonly CoffreDocuments $coffre) {}
 
@@ -33,9 +33,12 @@ class DepotDocument
         $tailleMax = (int) config('medlink.dossier.taille_max_ko') * 1024;
 
         $taille = (int) $fichier->getSize();
-        $contenu = $taille > 0 && $taille <= $tailleMax ? (string) $fichier->get() : '';
-        if ($contenu === '' || strlen($contenu) > $tailleMax) {
+        if ($taille > $tailleMax) {
             $this->refuser($patient, $contexte + ['motif_refus' => 'taille'], self::MESSAGE_FORMAT);
+        }
+        $contenu = $taille > 0 ? (string) $fichier->get() : '';
+        if ($contenu === '' || strlen($contenu) > $tailleMax) {
+            $this->refuser($patient, $contexte + ['motif_refus' => $contenu === '' ? 'vide' : 'taille'], self::MESSAGE_FORMAT);
         }
 
         $format = SignatureFichier::detecter($contenu);

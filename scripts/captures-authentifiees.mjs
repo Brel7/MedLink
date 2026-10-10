@@ -469,7 +469,9 @@ if (SET === 'dossier-a') {
         await p.login('dr.benali@demo.medlink.tn', true);
         await p.go('/praticien/patients');
         await p.shot('mes-patients.png');
-        await p.eval(`document.querySelector('a[href*="/praticien/patients/"]')?.click()`);
+        await p.eval(
+            `document.querySelector('a[href*="/praticien/patients/"]')?.click()`,
+        );
         await sleep(2500);
         await p.shot('dossier-patient.png');
         await p.press('Rédiger un compte-rendu');
