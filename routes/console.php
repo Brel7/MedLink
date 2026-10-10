@@ -1,7 +1,9 @@
 <?php
 
+use App\Exploitation\ControlesSysteme;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
@@ -22,3 +24,9 @@ Schedule::command('sauvegardes:verifier')
     ->dailyAt((string) config('medlink.sauvegardes.verification'))
     ->timezone((string) config('medlink.agenda.timezone'))
     ->withoutOverlapping(60);
+
+// Supervision (SEC-09) : battement du planificateur chaque minute, contrôles toutes les 5 minutes.
+Schedule::call(fn () => Cache::put(ControlesSysteme::BATTEMENT, now()->getTimestamp()))
+    ->everyMinute()
+    ->name('planificateur-battement');
+Schedule::command('supervision:verifier')->everyFiveMinutes()->withoutOverlapping(10);

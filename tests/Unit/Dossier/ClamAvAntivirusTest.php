@@ -69,3 +69,21 @@ it('gives up on a silent clamd after the timeout', function () {
         proc_terminate($processus);
     }
 });
+
+it('answers the supervision ping when clamd is up', function () {
+    [$port, , $processus] = fauxClamd('ok');
+
+    expect(clientClamAv($port)->disponible())->toBeTrue();
+    proc_close($processus);
+});
+
+it('reports clamd down when it is unreachable or silent', function () {
+    $libre = stream_socket_server('tcp://127.0.0.1:0');
+    $port = (int) explode(':', stream_socket_get_name($libre, false))[1];
+    fclose($libre);
+    expect(clientClamAv($port)->disponible())->toBeFalse();
+
+    [$port, , $processus] = fauxClamd('muet');
+    expect(clientClamAv($port, 1)->disponible())->toBeFalse();
+    proc_terminate($processus);
+});

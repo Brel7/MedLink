@@ -8,9 +8,11 @@ import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
 import { index as documentsPatient } from '@/routes/patient/documents';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
+import { index as etatSystemeDsi } from '@/routes/dsi/etat-systeme';
 import { index as maintenanceDsi } from '@/routes/dsi/maintenance';
 import { index as rolesDsi } from '@/routes/dsi/roles';
 import {
+    Activity,
     CalendarClock,
     CalendarDays,
     ClipboardList,
@@ -149,6 +151,13 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
                 'Annoncer une maintenance au moins 48 h à l’avance, ou l’annuler.',
             icon: Wrench,
             href: maintenanceDsi.url(),
+        },
+        {
+            title: 'État du système',
+            description:
+                'Contrôles toutes les 5 minutes, sauvegardes et restauration testée.',
+            icon: Activity,
+            href: etatSystemeDsi.url(),
         },
     ],
 };

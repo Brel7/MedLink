@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Dsi\EtatSystemeController;
 use App\Http\Controllers\Dsi\MaintenanceController;
 use App\Http\Controllers\Dsi\ReauthentificationController;
 use App\Http\Controllers\Dsi\RoleController;
@@ -29,4 +30,9 @@ Route::middleware('role:dsi')->prefix('dsi')->name('dsi.')->where(['user' => '[0
             Route::post('{maintenance}/annuler', [MaintenanceController::class, 'cancel'])->name('cancel');
         });
     });
+
+    // État du système (SEC-09) : lecture seule, les contrôles tournent toutes les 5 minutes sur le planificateur.
+    Route::get('etat-systeme', [EtatSystemeController::class, 'index'])
+        ->middleware(['permission:supervision.view', 'throttle:creneaux'])
+        ->name('etat-systeme.index');
 });

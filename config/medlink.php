@@ -53,4 +53,13 @@ return [
         'dossier' => 'sauvegardes',
         'disque_distant' => 'sauvegardes_distantes',
     ],
+
+    // Supervision (SEC-09) : contrôles toutes les 5 minutes, email aux DSI au changement d'état seulement.
+    'supervision' => [
+        'planificateur_minutes' => 5,
+        'file_attente_minutes' => 15,
+        'echecs_heures' => 24,
+        'disque_libre_min_pct' => 10,
+        'marge_verification_minutes' => 30,
+    ],
 ];

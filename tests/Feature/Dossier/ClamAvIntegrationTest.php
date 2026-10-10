@@ -54,3 +54,7 @@ it('blocks a real PDF carrying the EICAR test file through the whole deposit', f
         ->and(Storage::disk('local')->allFiles())->toBeEmpty()
         ->and(AuditLog::where('action', 'document.virus_detected')->sole()->context['signature'])->toContain('Eicar');
 })->group('clamav');
+
+it('answers the supervision ping with the real clamd', function () {
+    expect(vraiClamAv()->disponible())->toBeTrue();
+})->group('clamav');
