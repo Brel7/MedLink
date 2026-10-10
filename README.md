@@ -31,7 +31,7 @@ docker compose build app                                  # image PHP 8.4 + Node
 docker compose run --rm --no-deps app composer install
 docker compose run --rm --no-deps app npm install
 docker compose run --rm --no-deps app php artisan key:generate
-docker compose up -d                                      # app, queue, pgsql, mailpit
+docker compose up -d                                      # app, queue, scheduler, pgsql, mailpit
 docker compose exec app php artisan migrate --seed
 docker compose exec app npm run build
 ```
@@ -41,6 +41,8 @@ docker compose exec app npm run build
 | Application                | http://localhost:8088                                           |
 | Emails capturés (Mailpit)  | http://localhost:8025                                           |
 | PostgreSQL (depuis l'hôte) | `localhost:54320` (utilisateur `sail`, mot de passe `password`) |
+
+Le service `scheduler` exécute les tâches planifiées : la commande `rendez-vous:rappels` envoie toutes les 15 minutes les rappels des rendez-vous qui commencent dans les 24 h.
 
 Rechargement à chaud pendant le développement : `docker compose up -d node` (serveur Vite sur le port 5173), puis `docker compose stop node` pour revenir aux assets compilés.
 

@@ -31,5 +31,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->middleware(['signed', 'throttle:6,1'])
         ->name('settings.email.confirm');
 
+    Route::put('settings/rappels', [ProfileController::class, 'updateRappels'])
+        ->middleware('role:patient')
+        ->name('settings.rappels.update');
+
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
 });

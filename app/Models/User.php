@@ -51,6 +51,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'status' => 'active',
         'must_change_password' => false,
         'failed_login_attempts' => 0,
+        'rappels_actifs' => true,
     ];
 
     /**
