@@ -31,7 +31,7 @@ docker compose build app                                  # image PHP 8.4 + Node
 docker compose run --rm --no-deps app composer install
 docker compose run --rm --no-deps app npm install
 docker compose run --rm --no-deps app php artisan key:generate
-docker compose up -d                                      # app, queue, scheduler, pgsql, mailpit
+docker compose up -d                                      # app, queue, scheduler, pgsql, mailpit, clamav
 docker compose exec app php artisan migrate --seed
 docker compose exec app npm run build
 ```
@@ -43,6 +43,8 @@ docker compose exec app npm run build
 | PostgreSQL (depuis l'hôte) | `localhost:54320` (utilisateur `sail`, mot de passe `password`) |
 
 Le service `scheduler` exécute les tâches planifiées : la commande `rendez-vous:rappels` envoie toutes les 15 minutes les rappels des rendez-vous qui commencent dans les 24 h.
+
+Le service `clamav` analyse les documents médicaux avant leur stockage. Il n'expose aucun port : seule l'application le joint, sur le réseau interne de Docker. Il occupe environ 1 Go de mémoire, et son premier démarrage télécharge les signatures, ce qui prend quelques minutes ; tant qu'il n'est pas prêt, les dépôts de documents sont refusés (« L'analyse antivirus est indisponible »). Les tests du vrai service se lancent à part : `docker compose exec app php artisan test --group=clamav`.
 
 Rechargement à chaud pendant le développement : `docker compose up -d node` (serveur Vite sur le port 5173), puis `docker compose stop node` pour revenir aux assets compilés.
 

@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Dossier\Antivirus;
+use App\Dossier\ClamAvAntivirus;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -18,7 +20,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Antivirus des documents (PRA-06) : clamd sur le réseau interne Docker.
+        $this->app->bind(Antivirus::class, fn () => new ClamAvAntivirus(
+            (string) config('medlink.dossier.clamav.hote'),
+            (int) config('medlink.dossier.clamav.port'),
+            (int) config('medlink.dossier.clamav.delai_secondes'),
+        ));
     }
 
     /**

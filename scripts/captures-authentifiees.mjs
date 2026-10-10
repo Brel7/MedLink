@@ -463,6 +463,28 @@ if (SET === 'listes-sombres') {
     );
 }
 
+// Sous-projet 4, lot A : « Mes patients », dossier, compte-rendu.
+if (SET === 'dossier-a') {
+    await session('dossier-a-benali', 9353, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/patients');
+        await p.shot('mes-patients.png');
+        await p.eval(`document.querySelector('a[href*="/praticien/patients/"]')?.click()`);
+        await sleep(2500);
+        await p.shot('dossier-patient.png');
+        await p.press('Rédiger un compte-rendu');
+        await sleep(1000);
+        await p.eval(`(() => { const el = document.querySelector('#contenu');
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+            setter.call(el, 'Consultation de suivi. Tension 13/8, auscultation normale. Poursuite du traitement, contrôle dans trois mois.');
+            el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await p.shot('compte-rendu-redaction.png');
+        await p.press('Enregistrer');
+        await sleep(2500);
+        await p.shot('compte-rendu-enregistre.png');
+    });
+}
+
 if (SET === 'rendez-vous-b2') {
     await session('rendez-vous-b-benali', 9345, async (p) => {
         await p.login('dr.benali@demo.medlink.tn', true);

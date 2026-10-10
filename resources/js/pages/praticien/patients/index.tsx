@@ -17,7 +17,7 @@ export default function MesPatients({
             <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-6">
                 <Heading
                     title="Mes patients"
-                    description="Les patients avec qui vous avez au moins un rendez-vous confirmé ou passé. Chaque ouverture de dossier est enregistrée."
+                    description="Les patients avec qui vous avez au moins un rendez-vous non annulé, à venir ou passé. Chaque ouverture de dossier est enregistrée."
                 />
 
                 {patients.length === 0 ? (

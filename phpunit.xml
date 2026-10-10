@@ -12,6 +12,12 @@
             <directory>tests/Feature</directory>
         </testsuite>
     </testsuites>
+    <!-- Tests du vrai clamd, exclus par défaut : lancer le groupe clamav avec le conteneur démarré. -->
+    <groups>
+        <exclude>
+            <group>clamav</group>
+        </exclude>
+    </groups>
     <source>
         <include>
             <directory>app</directory>
