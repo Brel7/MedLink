@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Dsi\MaintenanceController;
 use App\Http\Controllers\Dsi\ReauthentificationController;
 use App\Http\Controllers\Dsi\RoleController;
 use Illuminate\Support\Facades\Route;
@@ -17,6 +18,15 @@ Route::middleware('role:dsi')->prefix('dsi')->name('dsi.')->where(['user' => '[0
             Route::post('{user}', [RoleController::class, 'assign'])->name('assign');
             Route::post('{user}/retirer', [RoleController::class, 'revoke'])->name('revoke');
             Route::post('{user}/mfa', [RoleController::class, 'resetMfa'])->name('reset-mfa');
+        });
+    });
+
+    // Maintenance annoncée (SEC-09) : au moins 48 h de préavis, bandeau pour tous jusqu'à la fin.
+    Route::middleware('permission:maintenance.manage')->prefix('maintenance')->name('maintenance.')->where(['maintenance' => '[0-9]{1,18}'])->group(function () {
+        Route::get('/', [MaintenanceController::class, 'index'])->middleware('throttle:creneaux')->name('index');
+        Route::middleware(['reauth.totp', 'throttle:administration'])->group(function () {
+            Route::post('/', [MaintenanceController::class, 'store'])->name('store');
+            Route::post('{maintenance}/annuler', [MaintenanceController::class, 'cancel'])->name('cancel');
         });
     });
 });

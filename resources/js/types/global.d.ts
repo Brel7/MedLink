@@ -15,6 +15,8 @@ declare module '@inertiajs/core' {
             session: { idleSeconds: number; warningSeconds: number } | null;
             /** Compteur de la cloche, pour le personnel seulement. */
             notifications: { nonLues: number } | null;
+            /** Prochaine maintenance annoncée (dates ISO 8601 à l'heure de Tunis), ou null. */
+            maintenance: { debut: string; fin: string; message: string } | null;
             [key: string]: unknown;
         };
     }
