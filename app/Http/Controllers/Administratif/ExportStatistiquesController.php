@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Administratif;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Statistiques\PeriodeRequest;
 use App\Statistiques\ExportAnonymise;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -34,7 +35,7 @@ class ExportStatistiquesController extends Controller
 
         return response()->streamDownload(
             function () use ($resultat) {
-                $sortie = fopen('php://output', 'w');
+                $sortie = fopen('php://output', 'w') ?: throw new RuntimeException('Flux de sortie indisponible.');
                 $this->export->ecrire($sortie, $resultat);
                 fclose($sortie);
             },

@@ -25,19 +25,16 @@ use Illuminate\Support\Facades\DB;
  *
  * Limite : les créneaux ouverts viennent de la grille actuelle des disponibilités, qui n'a pas d'historique.
  * Pour une période passée, un horaire modifié depuis déforme donc le dénominateur (le taux peut dépasser 100 %).
- *
- * @phpstan-type Comptes array{pris: int, honores: int, annules: int, reportes: int, non_honores: int, creneaux_ouverts: int, creneaux_reserves: int, taux_remplissage: float|null}
  */
 class IndicateursActivite
 {
     public function __construct(private readonly SlotCalculator $creneaux) {}
 
     /**
-     * @return array{
-     *     pris: int, honores: int, annules: int, reportes: int, non_honores: int,
-     *     creneaux_ouverts: int, creneaux_reserves: int, taux_remplissage: float|null, taux_non_honores: float|null,
-     *     par_semaine: list<array<string, mixed>>, par_specialite: list<array<string, mixed>>
-     * }
+     * Clés : pris, honores, annules, reportes, non_honores, creneaux_ouverts, creneaux_reserves, taux_remplissage,
+     * taux_non_honores, puis par_semaine et par_specialite (listes des mêmes indicateurs par semaine / spécialité).
+     *
+     * @return array<string, mixed>
      */
     public function calculer(Periode $periode, ?Clinique $clinique = null): array
     {
@@ -141,17 +138,18 @@ class IndicateursActivite
         );
     }
 
-    /** @return Comptes */
+    /** @return array<string, int> */
     private static function vide(): array
     {
         return [
             'pris' => 0, 'honores' => 0, 'annules' => 0, 'reportes' => 0, 'non_honores' => 0,
-            'creneaux_ouverts' => 0, 'creneaux_reserves' => 0, 'taux_remplissage' => null,
+            'creneaux_ouverts' => 0, 'creneaux_reserves' => 0,
         ];
     }
 
     /**
-     * @param  Comptes  $comptes
+     * @param  array<string, int>  $comptes
+     * @param  object{pris: int, honores: int, annules: int, reportes: int, non_honores: int, reserves: int}  $ligne
      */
     private static function ajouter(array &$comptes, object $ligne): void
     {
@@ -164,14 +162,16 @@ class IndicateursActivite
     }
 
     /**
-     * @param  Comptes  $comptes
-     * @return Comptes&array{taux_non_honores: float|null}
+     * @param  array<string, int>  $comptes
+     * @return array<string, int|float|null>
      */
     private static function finaliser(array $comptes): array
     {
-        $comptes['taux_remplissage'] = self::taux($comptes['creneaux_reserves'], $comptes['creneaux_ouverts']);
-
-        return [...$comptes, 'taux_non_honores' => self::taux($comptes['non_honores'], $comptes['honores'] + $comptes['non_honores'])];
+        return [
+            ...$comptes,
+            'taux_remplissage' => self::taux($comptes['creneaux_reserves'], $comptes['creneaux_ouverts']),
+            'taux_non_honores' => self::taux($comptes['non_honores'], $comptes['honores'] + $comptes['non_honores']),
+        ];
     }
 
     public static function taux(int $numerateur, int $denominateur): ?float
