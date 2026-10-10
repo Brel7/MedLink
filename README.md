@@ -31,7 +31,7 @@ docker compose build app                                  # image PHP 8.4 + Node
 docker compose run --rm --no-deps app composer install
 docker compose run --rm --no-deps app npm install
 docker compose run --rm --no-deps app php artisan key:generate
-docker compose up -d                                      # app, queue, pgsql, mailpit
+docker compose up -d                                      # app, queue, scheduler, pgsql, mailpit
 docker compose exec app php artisan migrate --seed
 docker compose exec app npm run build
 ```
@@ -41,6 +41,8 @@ docker compose exec app npm run build
 | Application                | http://localhost:8088                                           |
 | Emails capturés (Mailpit)  | http://localhost:8025                                           |
 | PostgreSQL (depuis l'hôte) | `localhost:54320` (utilisateur `sail`, mot de passe `password`) |
+
+Le service `scheduler` exécute les tâches planifiées : la commande `rendez-vous:rappels` envoie toutes les 15 minutes les rappels des rendez-vous qui commencent dans les 24 h.
 
 Rechargement à chaud pendant le développement : `docker compose up -d node` (serveur Vite sur le port 5173), puis `docker compose stop node` pour revenir aux assets compilés.
 
@@ -77,6 +79,33 @@ Saisissez ensuite le numéro de dossier, la date de naissance et le code sur htt
 - **Praticien** (`dr.benali@demo.medlink.tn`, qui exerce à Tunis, Sousse et Sfax) : menu **Agenda** pour la vue semaine ou jour sur toutes ses cliniques, et **Mes disponibilités** pour la semaine type et les absences.
 - Les créneaux ne sont pas stockés : ils sont calculés à partir de la semaine type, des absences, des fermetures et de la durée de la spécialité (`app/Agenda/SlotCalculator.php`).
 
+## Rendez-vous
+
+- **Patient** (`patient@demo.medlink.tn`) : `/patient/rendez-vous/nouveau` cherche les créneaux libres (par spécialité, clinique ou praticien) et réserve, avec un motif facultatif de 500 caractères au plus, chiffré en base. **Mes rendez-vous** liste les rendez-vous, à déplacer ou à annuler en ligne jusqu'à 24 h avant ; au-delà, il faut appeler la clinique.
+- **Praticien** (`dr.benali@demo.medlink.tn`) : les rendez-vous apparaissent dans l'**Agenda**. Leur fiche (`/praticien/rendez-vous/{id}`) montre le motif et permet de les annuler (le patient reçoit trois créneaux de remplacement par email), de les déplacer, ou de les marquer « non honoré » une fois l'heure de début passée. La cloche du portail liste les alertes. Quand un changement de disponibilités laisse un rendez-vous confirmé hors de ses disponibilités, un bandeau et une alerte le signalent : le rendez-vous reste confirmé, le praticien décide.
+- **Personnel administratif** (`admin.sousse@demo.medlink.tn`) : menu **Rendez-vous** (`/administratif/rendez-vous`). Le dossier se retrouve par son numéro exact (`ML-000100`) ; sinon : « Aucun dossier ne porte ce numéro. » Il réserve, déplace ou annule pour le patient sans la règle des 24 h ni le délai d'une heure, et ne voit jamais le motif.
+- **Règles** (`config/medlink.php`, clé `rendez_vous`) : annulation ou report en ligne jusqu'à 24 h avant, 5 rendez-vous à venir au plus par dossier, réservation en ligne au moins 60 min avant le début, rappel 24 h avant.
+- **Pas de double réservation** : deux contraintes d'exclusion PostgreSQL (`rendez_vous_praticien_no_overlap` et `rendez_vous_patient_no_overlap`) refusent deux rendez-vous confirmés qui se chevauchent, même pour des requêtes simultanées. Deux annulations simultanées ne notifient qu'une fois.
+- **Emails** : date, heure, nom et adresse de la clinique seulement (RG-08) : ni praticien, ni spécialité, ni motif. Le rappel part 24 h avant ; le patient peut le désactiver dans **Profil**.
+- **Rappels** : `rendez-vous:rappels` est lancé par le service `scheduler` (voir Installation) ; on peut aussi l'exécuter à la main avec `docker compose exec app php artisan rendez-vous:rappels`.
+
+Le worker `queue` garde en mémoire le code avec lequel il a démarré (routes, classes de notification). Après une mise à jour du code, ou l'ajout d'une notification, il faut donc le redémarrer ; sinon les emails échouent (par exemple `RouteNotFoundException`) et restent dans `failed_jobs`. Le `scheduler` n'a pas ce défaut : `schedule:work` lance un nouveau processus chaque minute.
+
+Mettre à jour une base de développement existante :
+
+```bash
+docker compose exec app php artisan migrate
+docker compose exec app php artisan db:seed --class=RoleSeeder            # permissions rendez-vous.book-own, manage-own, manage-any
+docker compose exec app php artisan permission:cache-reset
+docker compose exec app php artisan db:seed --class=RendezVousDemoSeeder  # facultatif : rendez-vous de démonstration
+docker compose exec app npm run build
+docker compose up -d                                                      # démarre le service scheduler
+docker compose restart queue
+docker compose exec app php artisan queue:retry all                       # seulement si des emails ont échoué
+```
+
+`RendezVousDemoSeeder` donne au patient de démonstration trois rendez-vous à venir, sur des créneaux libres à plus de 24 h, et un rendez-vous passé non honoré. Il ne fait rien si le dossier a déjà des rendez-vous, et une installation neuve (`migrate --seed`) l'exécute déjà.
+
 ## Qualité et sécurité
 
 ```bash
@@ -101,5 +130,6 @@ Les mesures de sécurité et leurs preuves sont décrites dans [`docs/rapport/pr
 | `app/Auth`            | Verrouillage anti force brute et révocation des sessions                                                                   |
 | `app/Http/Middleware` | En-têtes de sécurité, sessions, compte actif, MFA obligatoire, mot de passe temporaire                                     |
 | `app/Policies`        | Contrôle d'accès par objet (refus par défaut)                                                                              |
+| `app/RendezVous`      | Réservation atomique, règles de gestion, créneaux proposés, détection des conflits (PAT-05, RG-01 à RG-03)                 |
 | `resources/js/pages`  | Pages Inertia/React (`activation/`, `auth/`, `patient/`, `praticien/`, `administratif/`, `dsi/`, `security/`, `settings/`) |
 | `scripts/preuves.py`  | Génération des preuves de sécurité                                                                                         |

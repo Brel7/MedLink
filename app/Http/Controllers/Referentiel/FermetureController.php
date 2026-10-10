@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Referentiel;
 
+use App\Events\DisponibilitesModifiees;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Referentiel\StoreFermetureRequest;
 use App\Models\Clinique;
@@ -21,6 +22,9 @@ class FermetureController extends Controller
             'clinique_id' => $clinique->id,
             'date' => $fermeture->date->toDateString(),
         ]);
+
+        // PRA-03 : chaque praticien rattaché vérifie ses rendez-vous de ce jour-là.
+        $clinique->praticiens()->pluck('praticiens.id')->each(fn ($id) => DisponibilitesModifiees::dispatch((int) $id));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Fermeture ajoutée.']);
 

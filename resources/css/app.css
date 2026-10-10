@@ -163,6 +163,20 @@
     :focus-visible {
         @apply outline-2 outline-offset-2 outline-ring;
     }
+
+    /* Listes déroulantes et calendriers natifs : sans cela, le navigateur les dessine en clair
+       sous un texte blanc en thème sombre (blanc sur blanc). */
+    :root {
+        color-scheme: light;
+    }
+
+    .dark {
+        color-scheme: dark;
+    }
+
+    select option {
+        @apply bg-popover text-popover-foreground;
+    }
 }
 
 /* Seule animation non déclenchée par l'utilisateur : le tracé du réseau au chargement. */

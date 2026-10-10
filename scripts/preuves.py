@@ -17,6 +17,8 @@ import json
 import re
 import shutil
 import subprocess
+import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -191,6 +193,14 @@ def prepare() -> None:
             ->update(['failed_login_attempts' => 0, 'locked_until' => null]);
         App\\Models\\Patient::firstOrCreate(['record_number' => 'ML-900001'], [
             'first_name' => 'Leila', 'last_name' => 'Preuve', 'birth_date' => '1985-06-20']);
+        $n = App\\Models\\User::updateOrCreate(['email' => '{PATIENTE_PREUVE}'], [
+            'name' => 'Nadia Preuve', 'password' => '{DEMO_PASSWORD}', 'status' => 'active',
+            'failed_login_attempts' => 0, 'locked_until' => null]);
+        $n->forceFill(['email_verified_at' => now()])->save();
+        $n->syncRoles(['patient']);
+        App\\Models\\Patient::updateOrCreate(['record_number' => 'ML-900002'], [
+            'first_name' => 'Nadia', 'last_name' => 'Preuve', 'birth_date' => '1990-02-14', 'user_id' => $n->id,
+            'consent_at' => now(), 'consent_version' => config('medlink.consent_version')]);
     """)
     run(["curl", "-s", "-X", "DELETE", f"{MAILPIT}/api/v1/messages"])
 
@@ -557,6 +567,266 @@ def proof_agenda_limits() -> None:
     save("14-agenda-limites-droits", "PRA-02 · A01 · A04", "Agenda : périodes bornées et consultation selon le rôle", lines)
 
 
+# --- Sous-projet 3 : rendez-vous ---------------------------------------------------------------
+
+PATIENTE_PREUVE = "preuve.patiente@demo.medlink.tn"
+_derniere_fenetre_totp = 0
+
+
+def staff(email: str) -> "Browser":
+    """Connexion d'un compte du personnel. Les comptes de démonstration partagent le même secret et un code
+    TOTP déjà utilisé est refusé (anti-rejeu) : chaque connexion attend une fenêtre de 30 s neuve."""
+    global _derniere_fenetre_totp
+    if _derniere_fenetre_totp == int(time.time()) // 30:
+        time.sleep(31 - time.time() % 30)
+    b = Browser()
+    b.login(email, DEMO_STAFF_PASSWORD, DEMO_TOTP)
+    _derniere_fenetre_totp = int(time.time()) // 30
+    return b
+
+
+def praticien_id(email: str) -> str:
+    return sql_value(f"SELECT p.id FROM praticiens p JOIN users u ON u.id = p.user_id WHERE u.email = '{email}';")
+
+
+def creneau_libre(b: "Browser", praticien: str, heures_min: int = 26, rang: int = 0) -> dict:
+    """Créneau libre du praticien tel que le patient le voit dans la recherche (au moins `heures_min` h plus tard)."""
+    limite = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=heures_min)
+    date = datetime.date.today()
+    for _ in range(4):
+        props = Browser.page(b.visit(f"/patient/rendez-vous/nouveau?praticien={praticien}&date={date}")[1]).get("props", {})
+        libres = [c for j in props.get("jours", []) for c in j["creneaux"]
+                  if datetime.datetime.fromisoformat(c["debut"]) > limite]
+        if len(libres) > rang:
+            return libres[rang]
+        date += datetime.timedelta(days=7)
+    raise RuntimeError("Aucun créneau libre trouvé")
+
+
+def erreur(body: str) -> str:
+    """Message de refus affiché à l'utilisateur après la redirection (erreur de validation)."""
+    return (Browser.page(body).get("props", {}).get("errors") or {}).get("debut", "")
+
+
+def supprimer_rdv(condition: str) -> None:
+    """Nettoyage de la démonstration : les rendez-vous créés pour la preuve sont retirés."""
+    psql(f"DELETE FROM rendez_vous WHERE {condition};")
+
+
+def proof_concurrent_booking() -> None:
+    benali = praticien_id("dr.benali@demo.medlink.tn")
+    sami, nadia = Browser(), Browser()
+    sami.login("patient@demo.medlink.tn", DEMO_STAFF_PASSWORD)
+    nadia.login(PATIENTE_PREUVE, DEMO_PASSWORD)
+    c = creneau_libre(sami, benali)
+    nadia.visit(f"/patient/rendez-vous/nouveau?praticien={benali}")
+    lines = [f"Créneau visé : {c['debut']} avec {c['praticienNom']}, clinique {c['cliniqueNom']}", ""]
+
+    section(lines, "1. Deux patients valident ce créneau au même instant (deux sessions HTTP)")
+    donnees = {"praticien_id": benali, "clinique_id": c["cliniqueId"], "debut": c["debut"]}
+    depart, resultats = threading.Barrier(2), {}
+
+    def reserver(nom: str, b: Browser) -> None:
+        depart.wait()
+        _, body = b.post("/patient/rendez-vous", donnees)
+        resultats[nom] = erreur(body)
+
+    fils = [threading.Thread(target=reserver, args=args) for args in (("Sami Kefi", sami), ("Nadia Preuve", nadia))]
+    for f in fils:
+        f.start()
+    for f in fils:
+        f.join()
+    for nom, refus in resultats.items():
+        lines.append(f"  {nom:<13} → {'REFUS : ' + refus if refus else 'rendez-vous confirmé ✓'}")
+    lines.append("  Rendez-vous confirmés sur ce créneau en base : "
+                 + sql_value(f"SELECT count(*) FROM rendez_vous WHERE praticien_id = {benali} AND statut = 'confirme' AND debut = '{c['debut']}';"))
+
+    section(lines, "2. Même course directement en SQL : deux transactions concurrentes")
+    debut = datetime.datetime.fromisoformat(c["debut"]) + datetime.timedelta(days=14)
+    insert = ("INSERT INTO rendez_vous (patient_id, praticien_id, clinique_id, debut, fin, statut, created_at, updated_at) "
+              "SELECT p.id, {praticien}, {clinique}, '{debut}', '{fin}', 'confirme', now(), now() FROM patients p WHERE p.record_number = '{dossier}'")
+    def requete(dossier: str, decalage: int) -> str:
+        d = debut + datetime.timedelta(minutes=decalage)
+        return insert.format(praticien=benali, clinique=c["cliniqueId"], dossier=dossier, debut=d.isoformat(), fin=(d + datetime.timedelta(minutes=20)).isoformat())
+    base = ["docker", "compose", "exec", "-T", "pgsql", "psql", "-U", "sail", "-d", "laravel", "-X", "-q", "-t", "-A"]
+    t1 = subprocess.Popen(base + ["-c", "BEGIN", "-c", requete("ML-900001", 0), "-c", "SELECT 'Transaction A : insertion faite à ' || clock_timestamp()::time(0) || ' UTC, validation dans 3 s'",
+                                  "-c", "SELECT pg_sleep(3)", "-c", "COMMIT", "-c", "SELECT 'Transaction A : validée à ' || clock_timestamp()::time(0) || ' UTC'"],
+                          cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    time.sleep(1)
+    t2 = subprocess.Popen(base + ["-c", "SELECT 'Transaction B : envoyée à ' || clock_timestamp()::time(0) || ' UTC (chevauche A de 10 min)'",
+                                  "-c", requete("ML-000100", 10), "-c", "SELECT 'Transaction B : réponse reçue à ' || clock_timestamp()::time(0) || ' UTC, après la validation de A'"],
+                          cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    sortie_a, sortie_b = t1.communicate()[0], t2.communicate()[0]
+    lines += [f"  {l}" for l in sortie_a.splitlines() if l.strip() and l.strip() != "BEGIN"]
+    lines += [f"  {l}" for l in sortie_b.splitlines() if l.strip()]
+    lines.append(f"  Rendez-vous de Dr Ben Ali le {debut:%d/%m à %H:%M} en base : "
+                 + sql_value(f"SELECT count(*) FROM rendez_vous WHERE praticien_id = {benali} AND debut BETWEEN '{debut.isoformat()}' AND '{(debut + datetime.timedelta(minutes=10)).isoformat()}';"))
+
+    section(lines, "Tests automatisés de la course")
+    out = re.sub(r"\x1b\[[0-9;]*m", "", run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "test", "--filter=concurrent"]))
+    lines += [l.rstrip() for l in out.splitlines() if re.search(r"✓|⨯|Tests:", l)]
+    supprimer_rdv(f"praticien_id = {benali} AND (debut = '{c['debut']}' OR debut = '{debut.isoformat()}')")
+    section(lines, "Lecture")
+    lines += ["Le service verrouille le dossier et revérifie le créneau ; si deux transactions passent ces contrôles en même temps,",
+              "la contrainte d'exclusion PostgreSQL (rendez_vous_praticien_no_overlap) fait attendre la seconde puis la refuse (23P01).",
+              "Le refus est converti en message pour l'utilisateur : jamais de double réservation, jamais d'erreur 500 (RG-01, A04)."]
+    save("15-reservation-concurrente", "RG-01 · A04", "Deux réservations simultanées du même créneau : une seule aboutit", lines)
+
+
+def proof_appointment_idor() -> None:
+    benali = praticien_id("dr.benali@demo.medlink.tn")
+    sami = Browser()
+    sami.login("patient@demo.medlink.tn", DEMO_STAFF_PASSWORD)
+    c = creneau_libre(sami, benali)
+    sami.post("/patient/rendez-vous", {"praticien_id": benali, "clinique_id": c["cliniqueId"], "debut": c["debut"]})
+    rdv = sql_value(f"SELECT id FROM rendez_vous WHERE praticien_id = {benali} AND debut = '{c['debut']}' AND statut = 'confirme';")
+    lines = [f"Rendez-vous n° {rdv} : Sami Kefi (ML-000100) chez Dr Ben Ali, {c['debut']}", ""]
+
+    section(lines, "Une autre patiente (Nadia Preuve, ML-900002)")
+    nadia = Browser()
+    nadia.login(PATIENTE_PREUVE, DEMO_PASSWORD)
+    status, _ = nadia.post(f"/patient/rendez-vous/{rdv}", {"_method": "DELETE"})
+    lines.append(f"  DELETE /patient/rendez-vous/{rdv}    → HTTP {status}  {'REFUS (404 : son existence n’est pas révélée)' if status == 404 else ''}")
+    status, _, _ = nadia.visit(f"/praticien/rendez-vous/{rdv}")
+    lines.append(f"  GET    /praticien/rendez-vous/{rdv}  → HTTP {status}  {'REFUS (403 : espace praticien)' if status == 403 else ''}")
+
+    section(lines, "Une autre praticienne (Dr Haddad)")
+    haddad = staff("dr.haddad@demo.medlink.tn")
+    for methode, chemin, donnees in [("GET", f"/praticien/rendez-vous/{rdv}", None),
+                                     ("DELETE", f"/praticien/rendez-vous/{rdv}", {"_method": "DELETE"}),
+                                     ("POST", f"/praticien/rendez-vous/{rdv}/non-honore", {})]:
+        status = haddad.visit(chemin)[0] if donnees is None else haddad.post(chemin, donnees)[0]
+        lines.append(f"  {methode:<6} {chemin:<36} → HTTP {status}  {'REFUS (403)' if status == 403 else ''}")
+    lines.append(f"  Statut du rendez-vous ensuite : {sql_value(f'SELECT statut FROM rendez_vous WHERE id = {rdv};')} (inchangé)")
+
+    section(lines, "Injection d'un patient_id étranger dans le formulaire de réservation")
+    sami_id = sql_value("SELECT id FROM patients WHERE record_number = 'ML-000100';")
+    c2 = creneau_libre(nadia, benali, rang=1)
+    nadia.post("/patient/rendez-vous", {"praticien_id": benali, "clinique_id": c2["cliniqueId"], "debut": c2["debut"], "patient_id": sami_id})
+    lines.append(f"  Envoyé : patient_id={sami_id} (Sami Kefi) → rendez-vous créé pour le dossier "
+                 + sql_value(f"SELECT p.record_number FROM rendez_vous r JOIN patients p ON p.id = r.patient_id WHERE r.praticien_id = {benali} AND r.debut = '{c2['debut']}';")
+                 + " : celui du compte connecté")
+
+    section(lines, "Journal d'audit")
+    lines.append(psql("SELECT to_char(a.created_at, 'HH24:MI:SS') AS heure, u.email, a.action, a.result, a.context->>'path' AS chemin "
+                      "FROM audit_logs a JOIN users u ON u.id = a.user_id WHERE a.action = 'access.denied' "
+                      f"AND u.email IN ('dr.haddad@demo.medlink.tn', '{PATIENTE_PREUVE}') ORDER BY a.id DESC LIMIT 4;"))
+    supprimer_rdv(f"praticien_id = {benali} AND debut IN ('{c['debut']}', '{c2['debut']}')")
+    section(lines, "Lecture")
+    lines += ["Le patient ne voit et ne modifie que les rendez-vous de son dossier, déduit du compte connecté ; celui d'un autre",
+              "dossier est introuvable (404) plutôt qu'interdit, pour ne pas confirmer son existence. Le praticien n'agit que sur",
+              "les rendez-vous de son agenda (policy) : tout autre essai est refusé (403) et journalisé (PAT-07, PRA-08, A01)."]
+    save("16-rendez-vous-idor", "PAT-07 · PRA-08 · A01", "Rendez-vous : chacun n'agit que sur les siens", lines)
+
+
+def proof_reason_encrypted() -> None:
+    benali = praticien_id("dr.benali@demo.medlink.tn")
+    motif = "Douleurs thoraciques depuis trois jours"
+    run(["curl", "-s", "-X", "DELETE", f"{MAILPIT}/api/v1/messages"])
+    sami = Browser()
+    sami.login("patient@demo.medlink.tn", DEMO_STAFF_PASSWORD)
+    c = creneau_libre(sami, benali)
+    sami.post("/patient/rendez-vous", {"praticien_id": benali, "clinique_id": c["cliniqueId"], "debut": c["debut"], "motif": motif})
+    rdv = sql_value(f"SELECT id FROM rendez_vous WHERE praticien_id = {benali} AND debut = '{c['debut']}' AND statut = 'confirme';")
+    lines = [f"Sami Kefi réserve chez Dr Ben Ali avec le motif « {motif} » (rendez-vous n° {rdv})", ""]
+
+    section(lines, "1. En base : le motif est chiffré (AES-256-CBC, clé de l'application)")
+    lines.append(psql(f"SELECT id, left(motif, 64) || '…' AS motif_en_base, length(motif) AS longueur FROM rendez_vous WHERE id = {rdv};"))
+
+    section(lines, "2. Email de confirmation (lu dans Mailpit via son API)")
+    texte = ""
+    for _ in range(20):
+        messages = json.loads(run(["curl", "-s", f"{MAILPIT}/api/v1/messages?limit=5"]) or "{}").get("messages", [])
+        confirmation = next((m for m in messages if "confirmé" in m.get("Subject", "")), None)
+        if confirmation:
+            texte = json.loads(run(["curl", "-s", f"{MAILPIT}/api/v1/message/{confirmation['ID']}"])).get("Text", "")
+            lines.append(f"  Sujet : {confirmation['Subject']}")
+            break
+        time.sleep(1)
+    lines += [f"  | {l.strip()}" for l in texte.splitlines() if l.strip() and not l.startswith("[")][:12]
+    for libelle, valeur in [("motif", "thoraciques"), ("praticien", "Ben Ali"), ("spécialité", "Médecine générale")]:
+        lines.append(f"  {libelle:<11} dans l'email : {'PRÉSENT ✗' if valeur in texte else 'aucune trace ✓'}")
+
+    section(lines, "3. Journal d'audit de la réservation : pas de motif")
+    lines.append(psql(f"SELECT action, context FROM audit_logs WHERE action = 'rendez_vous.created' AND subject_id = '{rdv}';"))
+
+    section(lines, "4. Page du standard (admin.sousse) pour le dossier ML-000100")
+    admin = staff("admin.sousse@demo.medlink.tn")
+    status, body, _ = admin.visit("/administratif/rendez-vous?dossier=ML-000100")
+    rdvs = (Browser.page(body).get("props", {}).get("patient") or {}).get("rendezVous", [])
+    lines.append(f"  GET /administratif/rendez-vous?dossier=ML-000100 → HTTP {status}, {len(rdvs)} rendez-vous transmis")
+    lines.append(f"  Clé « motif » dans les données envoyées au navigateur : {'PRÉSENTE ✗' if any('motif' in r for r in rdvs) else 'aucune ✓'}")
+    lines.append(f"  Texte du motif dans la réponse HTML : {'PRÉSENT ✗' if 'thoraciques' in body else 'aucune trace ✓'}")
+
+    section(lines, "5. Le praticien concerné (Dr Ben Ali) : seul à le lire")
+    medecin = staff("dr.benali@demo.medlink.tn")
+    status, body, _ = medecin.visit(f"/praticien/rendez-vous/{rdv}")
+    lines.append(f"  GET /praticien/rendez-vous/{rdv} → HTTP {status}, motif : « {(Browser.page(body).get('props', {}).get('rendezVous') or {}).get('motif')} »")
+    supprimer_rdv(f"id = {rdv}")
+    section(lines, "Lecture")
+    lines += ["Le motif peut révéler une pathologie : il est chiffré en base, déchiffré uniquement pour le patient et son praticien.",
+              "Il n'apparaît ni dans les emails (RG-08 : date, heure et clinique seulement), ni chez le standard, ni dans le journal (A02)."]
+    save("17-motif-chiffre", "RG-08 · A02", "Motif de consultation : chiffré, et jamais hors du cercle de soin", lines)
+
+
+def proof_booking_rules() -> None:
+    toumi = praticien_id("praticien.sans-mfa@demo.medlink.tn")
+    tunis = sql_value("SELECT id FROM cliniques WHERE nom = 'Tunis';")
+    benali = praticien_id("dr.benali@demo.medlink.tn")
+    nadia = Browser()
+    nadia.login(PATIENTE_PREUVE, DEMO_PASSWORD)
+    maintenant = datetime.datetime.now(datetime.timezone.utc).replace(second=0, microsecond=0)
+    dans_3h = maintenant + datetime.timedelta(hours=3)
+    inserer = ("INSERT INTO rendez_vous (patient_id, praticien_id, clinique_id, debut, fin, statut, created_at, updated_at) "
+               "SELECT p.id, {praticien}, {clinique}, '{debut}', '{fin}', 'confirme', now(), now() FROM patients p WHERE p.record_number = 'ML-900002' RETURNING id;")
+    rdv = sql_value(inserer.format(praticien=toumi, clinique=tunis, debut=dans_3h.isoformat(), fin=(dans_3h + datetime.timedelta(minutes=20)).isoformat())).splitlines()[0]
+    lines = [f"Patiente Nadia Preuve (ML-900002) ; rendez-vous n° {rdv} préparé pour dans 3 h", ""]
+
+    section(lines, "1. Annulation forgée à moins de 24 h (le bouton n'est pas affiché)")
+    nadia.visit("/patient/rendez-vous")
+    _, body = nadia.post(f"/patient/rendez-vous/{rdv}", {"_method": "DELETE"})
+    lines.append(f"  DELETE /patient/rendez-vous/{rdv} → REFUS : {erreur(body)}")
+    lines.append(f"  Statut ensuite : {sql_value(f'SELECT statut FROM rendez_vous WHERE id = {rdv};')}")
+
+    section(lines, "2. Sixième rendez-vous à venir (limite de 5)")
+    extra = []
+    for jour in range(8, 12):
+        d = (maintenant + datetime.timedelta(days=jour)).replace(hour=19, minute=0)
+        extra.append(sql_value(inserer.format(praticien=toumi, clinique=tunis, debut=d.isoformat(), fin=(d + datetime.timedelta(minutes=20)).isoformat())).splitlines()[0])
+    c = creneau_libre(nadia, benali)
+    _, body = nadia.post("/patient/rendez-vous", {"praticien_id": benali, "clinique_id": c["cliniqueId"], "debut": c["debut"]})
+    lines.append(f"  5 rendez-vous à venir, réservation du {c['debut']} → REFUS : {erreur(body)}")
+    supprimer_rdv(f"id IN ({', '.join(extra)})")
+
+    section(lines, "3. Réservation à moins d'une heure du début")
+    proche = (maintenant + datetime.timedelta(minutes=30)).astimezone(datetime.timezone(datetime.timedelta(hours=1)))
+    proche = proche.replace(minute=proche.minute - proche.minute % 10)
+    _, body = nadia.post("/patient/rendez-vous", {"praticien_id": benali, "clinique_id": c["cliniqueId"], "debut": proche.isoformat()})
+    lines.append(f"  debut={proche.isoformat()} → REFUS : {erreur(body)}")
+
+    section(lines, "4. Heure forgée hors de la grille des créneaux (+7 min)")
+    decale = (datetime.datetime.fromisoformat(c["debut"]) + datetime.timedelta(minutes=7)).isoformat()
+    _, body = nadia.post("/patient/rendez-vous", {"praticien_id": benali, "clinique_id": c["cliniqueId"], "debut": decale})
+    lines.append(f"  debut={decale} → REFUS : {erreur(body)}")
+
+    section(lines, "5. Rafale de requêtes : limitation de débit (10 réservations par minute)")
+    time.sleep(61)  # compteur de la minute précédente remis à zéro
+    statuts = [nadia.post("/patient/rendez-vous", {"praticien_id": benali, "clinique_id": c["cliniqueId"], "debut": decale})[0] for _ in range(12)]
+    lines.append("  " + " ".join(f"{i + 1}:{s}" for i, s in enumerate(statuts)))
+    premier = next((i + 1 for i, s in enumerate(statuts) if s == 429), None)
+    lines.append(f"  Requêtes 1 à {premier - 1} : traitées (refusées par la validation, page rechargée : HTTP 200)" if premier else "  Aucun HTTP 429 ✗")
+    if premier:
+        lines.append(f"  À partir de la requête n° {premier} : HTTP 429 (trop de requêtes), sans même atteindre le contrôleur")
+    restants = sql_value("SELECT count(*) FROM rendez_vous r JOIN patients p ON p.id = r.patient_id WHERE p.record_number = 'ML-900002';")
+    lines.append(f"  Rendez-vous de la patiente en base : {restants} (seul celui préparé pour la démonstration)")
+    supprimer_rdv(f"id = {rdv}")
+    section(lines, "Lecture")
+    lines += ["Les règles sont vérifiées par le serveur, pas seulement masquées dans l'interface : une requête forgée reçoit le même",
+              "refus qu'un clic (RG-02 délai de 24 h, limite de 5 rendez-vous, délai minimum d'1 h, grille des créneaux).",
+              "La limitation de débit freine l'automatisation (réservation en masse, déni de service) : HTTP 429 (A04)."]
+    save("18-regles-reservation", "RG-02 · A04", "Règles de réservation imposées par le serveur, même aux requêtes forgées", lines)
+
+
 def proof_quality() -> None:
     lines = ["$ composer test   (Pint + PHPStan niveau 7 + Pest)", ""]
     out = run(["docker", "compose", "exec", "-T", "app", "composer", "test"])
@@ -577,6 +847,13 @@ if __name__ == "__main__":
     print("Préparation des données de démonstration…")
     prepare()
     print("Génération des preuves :")
+    # « python3 scripts/preuves.py 15 17 » : seulement les preuves du sous-projet 3 demandées.
+    rendez_vous = {"15": proof_concurrent_booking, "16": proof_appointment_idor,
+                   "17": proof_reason_encrypted, "18": proof_booking_rules}
+    if sys.argv[1:]:
+        for numero in sys.argv[1:]:
+            rendez_vous[numero]()
+        sys.exit(0)
     proof_headers()
     proof_encryption()
     proof_hashing()
@@ -591,5 +868,7 @@ if __name__ == "__main__":
     proof_referentiel_access()
     proof_availability_idor()
     proof_agenda_limits()
+    for preuve in rendez_vous.values():
+        preuve()
     proof_quality()
     print(f"Terminé : {OUT.relative_to(ROOT)}")

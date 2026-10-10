@@ -3,6 +3,7 @@
 use App\Http\Controllers\Agenda\AbsenceController;
 use App\Http\Controllers\Agenda\AgendaController;
 use App\Http\Controllers\Agenda\DisponibiliteController;
+use App\Http\Controllers\Praticien\RendezVousController;
 use Illuminate\Support\Facades\Route;
 
 // Espace praticien : chacun ne gère que ses propres disponibilités (PRA-03).
@@ -17,5 +18,13 @@ Route::middleware('role:praticien')->prefix('praticien')->name('praticien.')->gr
 
         Route::post('absences', [AbsenceController::class, 'store'])->name('absences.store');
         Route::delete('absences/{absence}', [AbsenceController::class, 'destroy'])->name('absences.destroy');
+    });
+
+    // Rendez-vous de son agenda (PRA-08) : la policy vérifie qu'il s'agit bien des siens.
+    Route::middleware('permission:rendez-vous.manage-own')->prefix('rendez-vous/{rendezVous}')->name('rendez-vous.')->group(function () {
+        Route::get('/', [RendezVousController::class, 'show'])->middleware('throttle:creneaux')->name('show');
+        Route::delete('/', [RendezVousController::class, 'destroy'])->middleware('throttle:rendez-vous')->name('destroy');
+        Route::post('deplacer', [RendezVousController::class, 'move'])->middleware('throttle:rendez-vous')->name('move');
+        Route::post('non-honore', [RendezVousController::class, 'noShow'])->middleware('throttle:rendez-vous')->name('no-show');
     });
 });

@@ -49,4 +49,16 @@ export type Agenda = {
     creneaux: { debut: string; fin: string; cliniqueId: number }[];
     absences: { debut: string; fin: string; cliniqueId: number | null }[];
     fermetures: { date: string; cliniqueId: number; libelle: string }[];
+    /** Rendez-vous réservés ; le motif n'est présent que pour le praticien lui-même. */
+    rendezVous: AgendaRendezVous[];
+};
+
+export type AgendaRendezVous = {
+    id: number;
+    debut: string;
+    fin: string;
+    cliniqueId: number;
+    patientNom: string;
+    statut: 'confirme' | 'non_honore';
+    motif?: string | null;
 };

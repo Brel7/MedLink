@@ -31,6 +31,21 @@ services:
         depends_on:
             pgsql:
                 condition: service_healthy
+    # Tâches planifiées (rappels des rendez-vous) : schedule:work lance schedule:run chaque minute,
+    # dans un nouveau processus, donc toujours avec le code à jour.
+    scheduler:
+        image: 'medlink/app:dev'
+        user: '${UID:-1000}:${GID:-1000}'
+        working_dir: /var/www/html
+        command: ['php', 'artisan', 'schedule:work']
+        environment:
+            HOME: /tmp
+        volumes:
+            - '.:/var/www/html'
+        restart: unless-stopped
+        depends_on:
+            pgsql:
+                condition: service_healthy
     node:
         image: 'medlink/app:dev'
         user: '${UID:-1000}:${GID:-1000}'

@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Referentiel;
 
 use App\Audit\ModelChanges;
+use App\Events\DisponibilitesModifiees;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Referentiel\SpecialiteRequest;
+use App\Models\Praticien;
 use App\Models\Specialite;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -41,6 +43,11 @@ class SpecialiteController extends Controller
 
         if ($changes !== []) {
             audit()->record('referentiel.specialite.updated', $specialite, context: ['changes' => $changes]);
+        }
+
+        // PRA-03 : nouvelle durée ou spécialité désactivée, les praticiens concernés revérifient leurs rendez-vous.
+        if ($specialite->wasChanged('duree_minutes') || ($specialite->wasChanged('active') && ! $specialite->active)) {
+            Praticien::where('specialite_id', $specialite->id)->pluck('id')->each(fn ($id) => DisponibilitesModifiees::dispatch((int) $id));
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Spécialité enregistrée.']);

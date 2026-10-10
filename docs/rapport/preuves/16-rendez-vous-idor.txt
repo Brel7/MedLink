@@ -1,0 +1,34 @@
+Rendez-vous n° 21 : Sami Kefi (ML-000100) chez Dr Ben Ali, 2026-10-14T08:00:00+01:00
+
+
+### Une autre patiente (Nadia Preuve, ML-900002)
+
+  DELETE /patient/rendez-vous/21    → HTTP 404  REFUS (404 : son existence n’est pas révélée)
+  GET    /praticien/rendez-vous/21  → HTTP 403  REFUS (403 : espace praticien)
+
+### Une autre praticienne (Dr Haddad)
+
+  GET    /praticien/rendez-vous/21            → HTTP 403  REFUS (403)
+  DELETE /praticien/rendez-vous/21            → HTTP 403  REFUS (403)
+  POST   /praticien/rendez-vous/21/non-honore → HTTP 403  REFUS (403)
+  Statut du rendez-vous ensuite : confirme (inchangé)
+
+### Injection d'un patient_id étranger dans le formulaire de réservation
+
+  Envoyé : patient_id=6 (Sami Kefi) → rendez-vous créé pour le dossier ML-900002 : celui du compte connecté
+
+### Journal d'audit
+
+  heure   |              email              |    action     | result |               chemin                
+----------+---------------------------------+---------------+--------+-------------------------------------
+ 03:02:26 | dr.haddad@demo.medlink.tn       | access.denied | denied | praticien/rendez-vous/21/non-honore
+ 03:02:25 | dr.haddad@demo.medlink.tn       | access.denied | denied | praticien/rendez-vous/21
+ 03:02:25 | dr.haddad@demo.medlink.tn       | access.denied | denied | praticien/rendez-vous/21
+ 03:02:19 | preuve.patiente@demo.medlink.tn | access.denied | denied | praticien/rendez-vous/21
+(4 rows)
+
+### Lecture
+
+Le patient ne voit et ne modifie que les rendez-vous de son dossier, déduit du compte connecté ; celui d'un autre
+dossier est introuvable (404) plutôt qu'interdit, pour ne pas confirmer son existence. Le praticien n'agit que sur
+les rendez-vous de son agenda (policy) : tout autre essai est refusé (403) et journalisé (PAT-07, PRA-08, A01).

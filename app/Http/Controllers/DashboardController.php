@@ -23,8 +23,17 @@ class DashboardController extends Controller
 
     public function show(Request $request, Role $role): Response
     {
+        $patient = $role === Role::Patient ? $request->user()?->patient : null;
+        $prochain = $patient?->rendezVous()->confirmes()->futurs()->with('clinique', 'praticien.user')->orderBy('debut')->first();
+
         return Inertia::render("{$role->value}/dashboard", [
             'displayName' => (string) $request->user()?->name,
+            ...($role === Role::Patient ? ['prochainRendezVous' => $prochain === null ? null : [
+                'id' => $prochain->id,
+                'debut' => $prochain->debut->setTimezone((string) config('medlink.agenda.timezone'))->toIso8601String(),
+                'cliniqueNom' => $prochain->clinique->nom,
+                'praticienNom' => $prochain->praticien->user->name,
+            ]] : []),
         ]);
     }
 }

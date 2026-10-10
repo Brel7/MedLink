@@ -308,3 +308,179 @@ if (SET === 'agenda') {
         'dark',
     );
 }
+
+if (SET === 'rendez-vous-a') {
+    await session('rendez-vous-a', 9341, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/patient');
+        await p.shot('accueil-patient-sans-rendez-vous.png');
+        await p.go('/patient/rendez-vous/nouveau');
+        await p.shot('recherche-creneaux.png');
+        const cardio = await p.eval(
+            `[...document.querySelectorAll('#filtre-specialite option')].find((o) => o.textContent.includes('Cardiologie'))?.value`,
+        );
+        await p.go(`/patient/rendez-vous/nouveau?specialite=${cardio}`);
+        await p.shot('recherche-creneaux-cardiologie.png');
+        await p.eval(`document.querySelector('section button')?.click()`);
+        await sleep(1500);
+        await p.eval(`(() => { const el = document.querySelector('#motif');
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+            setter.call(el, 'Essoufflement à l’effort depuis deux semaines');
+            el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await sleep(500);
+        await p.shot('recapitulatif-reservation.png');
+        await p.press('Confirmer le rendez-vous');
+        await sleep(1500);
+        await p.shot('mes-rendez-vous.png');
+        await p.go('/patient');
+        await p.shot('accueil-patient-prochain-rendez-vous.png');
+        await p.eval(`location.href = 'http://localhost:8025/view/latest'`);
+        await sleep(3500);
+        await p.shot('email-confirmation-mailpit.png');
+    });
+}
+
+if (SET === 'rendez-vous-b') {
+    await session('rendez-vous-b-patient', 9342, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/patient/rendez-vous');
+        await p.shot('mes-rendez-vous-actions.png');
+        await p.press('Annuler');
+        await p.shot('annulation-confirmation.png');
+        await p.press('Annuler le rendez-vous');
+        await sleep(1500);
+        await p.shot('annulation-effectuee.png');
+        await p.go('/patient/rendez-vous/nouveau');
+        const benali = await p.eval(
+            `[...document.querySelectorAll('#filtre-praticien option')].find((o) => o.textContent.includes('Ben Ali'))?.value`,
+        );
+        await p.go(`/patient/rendez-vous/nouveau?praticien=${benali}`);
+        await p.eval(`document.querySelector('section button')?.click()`);
+        await sleep(1500);
+        await p.eval(`(() => { const el = document.querySelector('#motif');
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+            setter.call(el, 'Renouvellement d’ordonnance');
+            el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await p.press('Confirmer le rendez-vous');
+        await sleep(1500);
+    });
+
+    await session('rendez-vous-b-haddad', 9343, async (p) => {
+        await p.login('dr.haddad@demo.medlink.tn', true);
+        await p.go('/praticien/agenda');
+        await p.eval(
+            `[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? '').includes('notification'))?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`,
+        );
+        await sleep(2500);
+        await p.shot('cloche-praticien-annulation.png');
+    });
+}
+
+// Préparé avant : un rappel envoyé (rendez-vous:rappels) et une absence de Dr Ben Ali posée sur un rendez-vous.
+if (SET === 'rendez-vous-c') {
+    await session('rendez-vous-c-patient', 9346, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/settings/profile');
+        await p.shot('profil-preference-rappels.png');
+        await p.eval(`location.href = 'http://localhost:8025/view/latest'`);
+        await sleep(3500);
+        await p.shot('email-rappel-mailpit.png');
+    });
+
+    await session('rendez-vous-c-benali', 9347, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/agenda');
+        await p.shot('agenda-bandeau-conflit.png');
+        await p.eval(
+            `[...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? '').includes('notification'))?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`,
+        );
+        await sleep(2500);
+        await p.shot('cloche-conflit-disponibilites.png');
+        await p.go('/praticien/disponibilites');
+        await p.shot('disponibilites-bandeau-conflit.png');
+    });
+}
+
+// Série séparée : une troisième session Chrome dans la même série restait bloquée sur /login (comme au lot B).
+if (SET === 'rendez-vous-c2') {
+    await session('rendez-vous-c-profil', 9349, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/settings/profile');
+        await p.shot('profil-preference-rappels.png');
+    });
+
+    await session('rendez-vous-c-standard', 9350, async (p) => {
+        await p.login('admin.sousse@demo.medlink.tn', true);
+        await p.go('/administratif/rendez-vous?dossier=ML-00010');
+        await p.shot('standard-dossier-introuvable.png');
+        await p.go('/administratif/rendez-vous?dossier=ml-000100');
+        await p.shot('standard-dossier-patient.png');
+        await p.follow('Prendre un rendez-vous');
+        await p.shot('standard-recherche-creneaux.png');
+        await p.eval(`document.querySelector('section button')?.click()`);
+        await sleep(1500);
+        await p.shot('standard-confirmation.png');
+        await p.press('Confirmer le rendez-vous');
+        await sleep(2000);
+        await p.shot('standard-rendez-vous-pris.png');
+    });
+}
+
+// Déplacement par le praticien : même clinique, jour férié affiché vide, fenêtre fermée après confirmation.
+if (SET === 'rendez-vous-deplacement') {
+    await session('rendez-vous-deplacement', 9351, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go(`/praticien/rendez-vous/${process.argv[4]}?date=2026-10-15`);
+        await p.shot('deplacement-meme-clinique-jour-ferie.png');
+        await p.eval(
+            `[...document.querySelectorAll('button[aria-label*=" avec "]')][0]?.click()`,
+        );
+        await sleep(1500);
+        await p.shot('deplacement-confirmation.png');
+        await p.press('Confirmer le déplacement');
+        await sleep(2500);
+        await p.shot('deplacement-effectue.png');
+    });
+}
+
+// Contrôle du thème sombre : la liste déroulante native doit suivre le thème (pas de blanc sur blanc).
+if (SET === 'listes-sombres') {
+    await session(
+        'listes-sombres',
+        9352,
+        async (p) => {
+            await p.login('patient@demo.medlink.tn');
+            await p.go('/patient/rendez-vous/nouveau');
+            console.log(
+                await p.eval(`(() => { const s = document.querySelector('#filtre-specialite');
+                    const o = s.querySelector('option');
+                    return JSON.stringify({ schema: getComputedStyle(s).colorScheme, texte: getComputedStyle(s).color,
+                        optionFond: getComputedStyle(o).backgroundColor, optionTexte: getComputedStyle(o).color }); })()`),
+            );
+            await p.shot('liste-sombre.png');
+        },
+        'dark',
+    );
+}
+
+if (SET === 'rendez-vous-b2') {
+    await session('rendez-vous-b-benali', 9345, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/agenda');
+        await p.shot('agenda-praticien-rendez-vous.png');
+        await p.eval(
+            `document.querySelector('a[href*="/praticien/rendez-vous/"]')?.click()`,
+        );
+        await sleep(3500);
+        await p.shot('detail-rendez-vous-praticien.png');
+        await p.press('Annuler le rendez-vous');
+        await p.shot('annulation-praticien-confirmation.png');
+        await p.eval(
+            `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.includes('Annuler le rendez-vous'))?.click()`,
+        );
+        await sleep(4000);
+        await p.eval(`location.href = 'http://localhost:8025/view/latest'`);
+        await sleep(3500);
+        await p.shot('email-annulation-propositions.png');
+    });
+}

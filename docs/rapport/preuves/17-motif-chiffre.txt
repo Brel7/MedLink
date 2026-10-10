@@ -1,0 +1,50 @@
+Sami Kefi réserve chez Dr Ben Ali avec le motif « Douleurs thoraciques depuis trois jours » (rendez-vous n° 23)
+
+
+### 1. En base : le motif est chiffré (AES-256-CBC, clé de l'application)
+
+ id |                           motif_en_base                           | longueur 
+----+-------------------------------------------------------------------+----------
+ 23 | eyJpdiI6ImJKMUZuRUFROWJwQ3NGODFvNlZOT1E9PSIsInZhbHVlIjoidUIzVEdE… |      256
+(1 row)
+
+### 2. Email de confirmation (lu dans Mailpit via son API)
+
+  Sujet : Votre rendez-vous MedLink est confirmé
+  | MedLink: http://localhost:8088
+  | # Bonjour,
+  | Votre rendez-vous est confirmé.
+  | **Date :** mercredi 14 octobre 2026
+  | **Heure :** 08:00
+  | **Lieu :** Clinique MedLink Tunis — 12, avenue de la Liberté, Tunis
+  | Voir mes rendez-vous: http://localhost:8088/patient/rendez-vous
+  | Ce message ne contient aucune donnée médicale.
+  | L’équipe MedLink
+  | Si vous avez des difficultés à cliquer sur le bouton "Voir mes rendez-vous", copiez et collez l'URL ci-dessous
+  | dans votre navigateur Web : [http://localhost:8088/patient/rendez-vous](http://localhost:8088/patient/rendez-vous)
+  | © 2026 MedLink. Tous droits réservés.
+  motif       dans l'email : aucune trace ✓
+  praticien   dans l'email : aucune trace ✓
+  spécialité  dans l'email : aucune trace ✓
+
+### 3. Journal d'audit de la réservation : pas de motif
+
+       action        |                                            context                                             
+---------------------+------------------------------------------------------------------------------------------------
+ rendez_vous.created | {"role": "patient", "debut": "2026-10-14T08:00:00+01:00", "clinique_id": 1, "praticien_id": 1}
+(1 row)
+
+### 4. Page du standard (admin.sousse) pour le dossier ML-000100
+
+  GET /administratif/rendez-vous?dossier=ML-000100 → HTTP 200, 6 rendez-vous transmis
+  Clé « motif » dans les données envoyées au navigateur : aucune ✓
+  Texte du motif dans la réponse HTML : aucune trace ✓
+
+### 5. Le praticien concerné (Dr Ben Ali) : seul à le lire
+
+  GET /praticien/rendez-vous/23 → HTTP 200, motif : « Douleurs thoraciques depuis trois jours »
+
+### Lecture
+
+Le motif peut révéler une pathologie : il est chiffré en base, déchiffré uniquement pour le patient et son praticien.
+Il n'apparaît ni dans les emails (RG-08 : date, heure et clinique seulement), ni chez le standard, ni dans le journal (A02).

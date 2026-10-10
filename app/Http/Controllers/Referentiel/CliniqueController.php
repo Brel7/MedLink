@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Referentiel;
 
 use App\Audit\ModelChanges;
+use App\Events\DisponibilitesModifiees;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Referentiel\UpdateCliniqueRequest;
 use App\Models\Clinique;
@@ -62,6 +63,11 @@ class CliniqueController extends Controller
 
         if ($changes !== []) {
             audit()->record('referentiel.clinique.updated', $clinique, context: ['changes' => $changes]);
+        }
+
+        // PRA-03 : une clinique désactivée retire leurs créneaux aux praticiens qui y exercent.
+        if ($clinique->wasChanged('active') && ! $clinique->active) {
+            $clinique->praticiens()->pluck('praticiens.id')->each(fn ($id) => DisponibilitesModifiees::dispatch((int) $id));
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Clinique enregistrée.']);

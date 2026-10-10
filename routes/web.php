@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Activation\CreateAccountController;
 use App\Http\Controllers\Activation\VerifyCodeController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Security\ForcedMfaController;
 use App\Http\Controllers\Security\ForcedPasswordController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -45,6 +46,10 @@ Route::middleware(['auth', 'verified'])->prefix('securite')->name('security.')->
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'redirect'])->name('dashboard');
 
+    // Alertes du portail : chacun ne voit que les siennes.
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('notifications/lues', [NotificationController::class, 'read'])->name('notifications.read');
+
     foreach (Role::cases() as $role) {
         Route::get($role->value, [DashboardController::class, 'show'])
             ->middleware("role:{$role->value}")
@@ -54,6 +59,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     require __DIR__.'/referentiel.php';
     require __DIR__.'/praticien.php';
+    require __DIR__.'/patient.php';
+    require __DIR__.'/administratif.php';
 });
 
 require __DIR__.'/settings.php';

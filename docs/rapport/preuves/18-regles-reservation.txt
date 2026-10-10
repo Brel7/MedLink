@@ -1,0 +1,32 @@
+Patiente Nadia Preuve (ML-900002) ; rendez-vous n° 24 préparé pour dans 3 h
+
+
+### 1. Annulation forgée à moins de 24 h (le bouton n'est pas affiché)
+
+  DELETE /patient/rendez-vous/24 → REFUS : Ce rendez-vous a lieu dans moins de 24 heures : contactez la clinique pour l’annuler ou le déplacer.
+  Statut ensuite : confirme
+
+### 2. Sixième rendez-vous à venir (limite de 5)
+
+  5 rendez-vous à venir, réservation du 2026-10-14T08:00:00+01:00 → REFUS : Vous avez déjà 5 rendez-vous à venir. Annulez-en un pour en réserver un autre.
+
+### 3. Réservation à moins d'une heure du début
+
+  debut=2026-10-10T04:30:00+01:00 → REFUS : Ce créneau commence dans moins d’une heure : il ne peut plus être réservé en ligne.
+
+### 4. Heure forgée hors de la grille des créneaux (+7 min)
+
+  debut=2026-10-14T08:07:00+01:00 → REFUS : Ce créneau n’est plus disponible. Choisissez-en un autre.
+
+### 5. Rafale de requêtes : limitation de débit (10 réservations par minute)
+
+  1:200 2:200 3:200 4:200 5:200 6:200 7:200 8:200 9:200 10:200 11:429 12:429
+  Requêtes 1 à 10 : traitées (refusées par la validation, page rechargée : HTTP 200)
+  À partir de la requête n° 11 : HTTP 429 (trop de requêtes), sans même atteindre le contrôleur
+  Rendez-vous de la patiente en base : 1 (seul celui préparé pour la démonstration)
+
+### Lecture
+
+Les règles sont vérifiées par le serveur, pas seulement masquées dans l'interface : une requête forgée reçoit le même
+refus qu'un clic (RG-02 délai de 24 h, limite de 5 rendez-vous, délai minimum d'1 h, grille des créneaux).
+La limitation de débit freine l'automatisation (réservation en masse, déni de service) : HTTP 429 (A04).

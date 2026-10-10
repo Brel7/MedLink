@@ -6,8 +6,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Route;
 
 /**
- * Garde-fou (SEC-01) : toute route non déclarée publique exige une authentification, et tout
- * espace de rôle exige ce rôle. Une route ajoutée sans protection fait échouer ce test.
+ * Garde-fou (SEC-01) : toute route non déclarée publique exige une authentification, tout
+ * espace de rôle exige ce rôle, et toute écriture de rendez-vous passe par le limiteur de débit.
+ * Une route ajoutée sans protection fait échouer ce test.
  */
 function applicationRoutes(): Collection
 {
@@ -36,6 +37,21 @@ it('requires the matching role on every role space', function () {
             expect($route->gatherMiddleware())->toContain("role:{$role->value}");
         }
     }
+});
+
+it('rate-limits every appointment write, whatever the role', function () {
+    $ecritures = applicationRoutes()
+        ->filter(fn ($route) => str_contains((string) $route->getName(), 'rendez-vous.'))
+        ->filter(fn ($route) => array_intersect($route->methods(), ['POST', 'PUT', 'PATCH', 'DELETE']) !== []);
+
+    $sansLimiteur = $ecritures
+        ->reject(fn ($route) => in_array('throttle:rendez-vous', $route->gatherMiddleware(), true))
+        ->map(fn ($route) => implode('|', $route->methods()).' '.$route->uri())
+        ->values()
+        ->all();
+
+    expect($ecritures)->not->toBeEmpty()
+        ->and($sansLimiteur)->toBe([]);
 });
 
 it('keeps the public route list honest', function () {

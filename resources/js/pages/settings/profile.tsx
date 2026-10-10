@@ -1,19 +1,61 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import Heading from '@/components/heading';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { edit } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
+import { update as updateRappels } from '@/routes/settings/rappels';
 import { send } from '@/routes/verification';
 
 type Props = {
     mustVerifyEmail: boolean;
     pendingEmail?: string | null;
     status?: string;
+    rappelsActifs: boolean | null;
 };
+
+/** Préférence de rappel 24 h avant (PAT-09), enregistrée dès qu'on coche ou décoche. */
+function Rappels({ actifs }: { actifs: boolean }) {
+    const [envoi, setEnvoi] = useState(false);
+
+    return (
+        <div className="space-y-4 border-t pt-6">
+            <Heading
+                variant="small"
+                title="Rappels"
+                description="Un email 24 h avant chaque rendez-vous : date, heure et clinique, sans donnée médicale"
+            />
+            <div className="flex items-center gap-3">
+                <Checkbox
+                    id="rappels_actifs"
+                    checked={actifs}
+                    disabled={envoi}
+                    onCheckedChange={(coche) =>
+                        router.put(
+                            updateRappels.url(),
+                            { rappels_actifs: coche === true },
+                            {
+                                preserveScroll: true,
+                                onStart: () => setEnvoi(true),
+                                onFinish: () => setEnvoi(false),
+                            },
+                        )
+                    }
+                />
+                <Label htmlFor="rappels_actifs">
+                    Recevoir un rappel par email 24 h avant mes rendez-vous
+                </Label>
+            </div>
+        </div>
+    );
+}
 
 export default function Profile({
     mustVerifyEmail,
     pendingEmail,
     status,
+    rappelsActifs,
 }: Props) {
     const { auth } = usePage().props;
 
@@ -82,6 +124,8 @@ export default function Profile({
                     </Link>
                     .
                 </p>
+
+                {rappelsActifs !== null && <Rappels actifs={rappelsActifs} />}
             </div>
         </>
     );

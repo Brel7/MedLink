@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Role;
+use App\Models\RendezVous;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
@@ -68,3 +69,21 @@ it('is forbidden to practitioners and patients', function (Role $role) {
         ->get(route('administratif.agendas.show'))
         ->assertForbidden();
 })->with([Role::Praticien, Role::Patient, Role::Dsi]);
+
+it('shows booked appointments to the front desk without the reason', function () {
+    $fiche = $this->haddad->praticien;
+    $debut = CarbonImmutable::parse('2026-10-13 09:00', 'Africa/Tunis');
+    $rdv = RendezVous::factory()->create([
+        'praticien_id' => $fiche->id,
+        'clinique_id' => $fiche->cliniques()->value('cliniques.id'),
+        'debut' => $debut, 'fin' => $debut->addMinutes(30), 'motif' => 'Palpitations',
+    ]);
+
+    // Les rendez-vous de démonstration du seeder peuvent aussi figurer dans la semaine.
+    $this->actingAs($this->admin)
+        ->get(route('administratif.agendas.show', ['praticien' => $this->haddad->id]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('agenda.rendezVous', fn ($liste) => collect($liste)->contains('id', $rdv->id)
+                && collect($liste)->every(fn ($r) => isset($r['patientNom']) && ! array_key_exists('motif', $r))))
+        ->assertDontSee('Palpitations');
+});
