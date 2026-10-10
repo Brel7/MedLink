@@ -85,3 +85,18 @@ it('keeps the public route list honest', function () {
         expect($names)->toContain($name);
     }
 });
+
+it('requires a back-office limiter on every admin and DSI write', function () {
+    $ecritures = applicationRoutes()
+        ->filter(fn ($route) => preg_match('/^(administratif\.comptes\.|administratif\.dossiers\.|dsi\.)/', (string) $route->getName()) === 1)
+        ->filter(fn ($route) => array_intersect($route->methods(), ['POST', 'PUT', 'PATCH', 'DELETE']) !== []);
+
+    $sansLimiteur = $ecritures
+        ->reject(fn ($route) => array_intersect(['throttle:administration', 'throttle:reauth', 'throttle:exports'], $route->gatherMiddleware()) !== [])
+        ->map(fn ($route) => implode('|', $route->methods()).' '.$route->uri())
+        ->values()
+        ->all();
+
+    expect($ecritures)->not->toBeEmpty()
+        ->and($sansLimiteur)->toBe([]);
+});

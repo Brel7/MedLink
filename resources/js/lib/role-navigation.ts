@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { index as referentielCliniques } from '@/routes/administratif/referentiel/cliniques';
 import { show as agendasAdministratif } from '@/routes/administratif/agendas';
+import { index as comptesAdministratif } from '@/routes/administratif/comptes';
 import { index as rendezVousAdministratif } from '@/routes/administratif/rendez-vous';
 import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
@@ -80,8 +81,9 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
         {
             title: 'Comptes',
             description:
-                'Créer les dossiers, remettre les codes d’activation, désactiver un compte.',
+                'Créer les comptes du personnel, désactiver un compte, émettre un mot de passe temporaire.',
             icon: Users,
+            href: comptesAdministratif.url(),
         },
         {
             title: 'Rendez-vous',
