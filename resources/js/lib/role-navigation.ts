@@ -4,6 +4,7 @@ import { show as agendasAdministratif } from '@/routes/administratif/agendas';
 import { index as rendezVousAdministratif } from '@/routes/administratif/rendez-vous';
 import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
+import { index as documentsPatient } from '@/routes/patient/documents';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
 import {
     CalendarClock,
@@ -45,6 +46,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Consulter et télécharger les documents publiés par vos praticiens.',
             icon: FileText,
+            href: documentsPatient.url(),
         },
         {
             title: 'Accès à mon dossier',

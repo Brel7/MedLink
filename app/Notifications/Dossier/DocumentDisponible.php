@@ -40,7 +40,7 @@ class DocumentDisponible extends Notification implements ShouldQueue
             ->subject('Un nouveau document est disponible')
             ->greeting('Bonjour,')
             ->line(self::MESSAGE)
-            ->action('Voir mes résultats', url('/patient/documents'))
+            ->action('Voir mes résultats', route('patient.documents.index'))
             ->line('Ce message ne contient aucune donnée médicale.')
             ->salutation('L’équipe MedLink');
     }

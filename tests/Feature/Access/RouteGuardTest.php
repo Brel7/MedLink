@@ -54,6 +54,30 @@ it('rate-limits every appointment write, whatever the role', function () {
         ->and($sansLimiteur)->toBe([]);
 });
 
+it('requires a limiter on every medical record write', function () {
+    $ecritures = applicationRoutes()
+        ->filter(fn ($route) => preg_match('/\.(comptes-rendus|documents)\./', (string) $route->getName()) === 1)
+        ->filter(fn ($route) => array_intersect($route->methods(), ['POST', 'PUT', 'PATCH', 'DELETE']) !== []);
+
+    $sansLimiteur = $ecritures
+        ->reject(fn ($route) => array_intersect(['throttle:dossier', 'throttle:documents'], $route->gatherMiddleware()) !== [])
+        ->map(fn ($route) => implode('|', $route->methods()).' '.$route->uri())
+        ->values()
+        ->all();
+
+    expect($ecritures)->not->toBeEmpty()
+        ->and($sansLimiteur)->toBe([]);
+});
+
+it('never exposes the private documents directory', function (string $methode, string $adresse) {
+    $this->call($methode, $adresse)->assertNotFound();
+})->with([
+    ['GET', '/storage/app/private/documents/0b6c1a9e-3f7d-4c2a-9e8b-5d4f3a2b1c0d.bin'],
+    ['GET', '/storage/documents/0b6c1a9e-3f7d-4c2a-9e8b-5d4f3a2b1c0d.bin'],
+    ['PUT', '/storage/documents/0b6c1a9e-3f7d-4c2a-9e8b-5d4f3a2b1c0d.bin'],
+    ['GET', '/documents/0b6c1a9e-3f7d-4c2a-9e8b-5d4f3a2b1c0d.bin'],
+]);
+
 it('keeps the public route list honest', function () {
     $names = applicationRoutes()->map->getName()->filter()->all();
 
