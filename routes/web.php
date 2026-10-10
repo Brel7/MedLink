@@ -3,6 +3,7 @@
 use App\Enums\Role;
 use App\Http\Controllers\Activation\CreateAccountController;
 use App\Http\Controllers\Activation\VerifyCodeController;
+use App\Http\Controllers\CompteEnAttenteController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Security\ForcedMfaController;
@@ -45,6 +46,8 @@ Route::middleware(['auth', 'verified'])->prefix('securite')->name('security.')->
 // Espaces par rôle (SEC-01) : authentification, email vérifié, mot de passe définitif, puis rôle.
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'redirect'])->name('dashboard');
+    // Compte du personnel créé par l'administratif, en attente d'un rôle attribué par le DSI (ADM-02).
+    Route::get('compte-en-attente', CompteEnAttenteController::class)->name('compte.en-attente');
 
     // Alertes du portail : chacun ne voit que les siennes.
     Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
@@ -61,6 +64,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     require __DIR__.'/praticien.php';
     require __DIR__.'/patient.php';
     require __DIR__.'/administratif.php';
+    require __DIR__.'/dsi.php';
 });
 
 require __DIR__.'/settings.php';

@@ -47,6 +47,10 @@ class AppServiceProvider extends ServiceProvider
         // Documents : chaque dépôt passe par l'antivirus ; les téléchargements déchiffrent des fichiers.
         RateLimiter::for('documents', fn (Request $request) => Limit::perMinute(10)->by('documents|'.($request->user()->id ?? $request->ip())));
         RateLimiter::for('telechargements', fn (Request $request) => Limit::perMinute(30)->by('telechargements|'.($request->user()->id ?? $request->ip())));
+        // Back-office : écritures de l'administratif et du DSI, codes de ré-authentification, exports.
+        RateLimiter::for('administration', fn (Request $request) => Limit::perMinute(20)->by('administration|'.($request->user()->id ?? $request->ip())));
+        RateLimiter::for('reauth', fn (Request $request) => Limit::perMinute(5)->by('reauth|'.($request->user()->id ?? $request->ip())));
+        RateLimiter::for('exports', fn (Request $request) => Limit::perMinute(5)->by('exports|'.($request->user()->id ?? $request->ip())));
     }
 
     /**

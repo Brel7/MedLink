@@ -4,6 +4,7 @@ use App\Audit\AuditResult;
 use App\Http\Middleware\EnforceMfaPolicy;
 use App\Http\Middleware\EnforceSessionLifetime;
 use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\EnsureHasRole;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureTwoFactorChallengeValid;
 use App\Http\Middleware\HandleAppearance;
@@ -45,6 +46,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureTwoFactorChallengeValid::class,
             ThrottleSensitiveFlows::class,
             EnsurePasswordChanged::class,
+            EnsureHasRole::class,
             EnforceMfaPolicy::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
