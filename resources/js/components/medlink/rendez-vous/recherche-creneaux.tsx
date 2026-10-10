@@ -191,7 +191,7 @@ export default function RechercheCreneaux({
                                 className="rounded-lg border"
                                 aria-label={formatLongDate(jour.date)}
                             >
-                                <h2 className="border-b bg-muted/40 px-4 py-2 text-sm font-semibold capitalize">
+                                <h2 className="border-b bg-muted/40 px-4 py-2 text-sm font-semibold first-letter:uppercase">
                                     {formatLongDate(jour.date)}
                                 </h2>
                                 <div className="divide-y">
