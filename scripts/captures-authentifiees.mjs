@@ -520,9 +520,35 @@ if (SET === 'rendez-vous-b2') {
     });
 }
 
-// Fichiers de démonstration : un vrai PDF minimal et un texte renommé en .pdf.
+/** PDF d'une page avec une ligne de texte, lisible par tout lecteur PDF (table xref comprise). */
+function pdfUnePage(texte) {
+    const flux = `BT /F1 18 Tf 72 720 Td (${texte}) Tj ET`;
+    const objets = [
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+        `<< /Length ${flux.length} >>\nstream\n${flux}\nendstream`,
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ];
+    let pdf = '%PDF-1.4\n';
+    const positions = objets.map((objet, i) => {
+        const position = pdf.length;
+        pdf += `${i + 1} 0 obj\n${objet}\nendobj\n`;
+        return position;
+    });
+    const xref = pdf.length;
+    pdf += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n`;
+    pdf += positions
+        .map((p) => `${String(p).padStart(10, '0')} 00000 n \n`)
+        .join('');
+    pdf += `trailer\n<< /Size ${objets.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+
+    return pdf;
+}
+
+// Fichiers de démonstration : un vrai PDF d'une page et un texte renommé en .pdf.
 const PDF_DEMO = Buffer.from(
-    '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n',
+    pdfUnePage('Echographie abdominale - donnees fictives'),
 ).toString('base64');
 const FAUX_PDF = Buffer.from(
     'Ceci est un simple texte renommé en .pdf',

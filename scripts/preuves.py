@@ -858,8 +858,26 @@ def proof_booking_rules() -> None:
 
 # --- Sous-projet 4 : dossier médical ----------------------------------------------------------
 
-PDF_DEMO = (b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
-            b"2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n")
+def pdf_une_page(texte: str) -> bytes:
+    """PDF d'une page avec une ligne de texte, lisible par tout lecteur PDF (table xref comprise)."""
+    flux = f"BT /F1 18 Tf 72 720 Td ({texte}) Tj ET"
+    objets = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(flux)} >>\nstream\n{flux}\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    pdf, positions = "%PDF-1.4\n", []
+    for numero, objet in enumerate(objets, 1):
+        positions.append(len(pdf))
+        pdf += f"{numero} 0 obj\n{objet}\nendobj\n"
+    xref = len(pdf)
+    pdf += f"xref\n0 {len(objets) + 1}\n0000000000 65535 f \n" + "".join(f"{p:010d} 00000 n \n" for p in positions)
+    return (pdf + f"trailer\n<< /Size {len(objets) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode()
+
+
+PDF_DEMO = pdf_une_page("Bilan - donnees fictives")
 EICAR = rb"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 # Le vrai format est vérifié avant l'antivirus : pour atteindre ClamAV, EICAR doit voyager dans un vrai PDF.
 PDF_EICAR = (b"%PDF-1.4\n1 0 obj\n<< /Length " + str(len(EICAR)).encode() + b" >>\nstream\n"
