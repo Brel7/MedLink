@@ -33,6 +33,15 @@ final class MessageRendezVous
         return "le {$details['date']} à {$details['heure']}, {$details['clinique']}";
     }
 
+    /** Créneau proposé : « mardi 20 octobre 2026 à 09:00, Clinique MedLink Tunis ». */
+    public static function creneau(CarbonImmutable $debut, string $cliniqueNom): string
+    {
+        /** @var CarbonImmutable $local locale() avec argument renvoie la date */
+        $local = $debut->setTimezone((string) config('medlink.agenda.timezone'))->locale('fr');
+
+        return $local->isoFormat('dddd D MMMM YYYY').' à '.$local->format('H:i').", Clinique MedLink {$cliniqueNom}";
+    }
+
     /** @param  list<string>  $lignes */
     public static function mail(string $sujet, RendezVous $rdv, array $lignes, ?string $action = null, ?string $url = null): MailMessage
     {

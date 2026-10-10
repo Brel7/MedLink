@@ -1,9 +1,21 @@
-import { Head, Link } from '@inertiajs/react';
+import { Form, Head, Link } from '@inertiajs/react';
 import { CalendarPlus } from 'lucide-react';
 import { useState } from 'react';
+import RendezVousController from '@/actions/App/Http/Controllers/Patient/RendezVousController';
 import Heading from '@/components/heading';
+import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
 import { formatMoment } from '@/lib/dates';
 import { create } from '@/routes/patient/rendez-vous';
 import type { StatutRendezVous } from '@/types/rendez-vous';
@@ -78,6 +90,73 @@ export function CarteRendezVous({
     );
 }
 
+function Annuler({ rdv }: { rdv: RendezVousPatient }) {
+    return (
+        <Dialog>
+            <DialogTrigger asChild>
+                <Button variant="outline" size="sm">
+                    Annuler
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Annuler ce rendez-vous ?</DialogTitle>
+                    <DialogDescription className="first-letter:uppercase">
+                        {formatMoment(rdv.debut)} avec {rdv.praticienNom},
+                        clinique {rdv.clinique.nom}. Le créneau sera libéré et
+                        votre praticien prévenu.
+                    </DialogDescription>
+                </DialogHeader>
+                <Form
+                    {...RendezVousController.destroy.form(rdv.id)}
+                    options={{ preserveScroll: true }}
+                >
+                    {({ errors, processing }) => (
+                        <>
+                            <InputError message={errors.debut} />
+                            <DialogFooter>
+                                <DialogClose asChild>
+                                    <Button type="button" variant="outline">
+                                        Garder le rendez-vous
+                                    </Button>
+                                </DialogClose>
+                                <Button
+                                    variant="destructive"
+                                    disabled={processing}
+                                >
+                                    Annuler le rendez-vous
+                                </Button>
+                            </DialogFooter>
+                        </>
+                    )}
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function Actions({ rdv }: { rdv: RendezVousPatient }) {
+    if (!rdv.modifiable) {
+        return (
+            <p className="max-w-56 text-xs text-muted-foreground sm:text-right">
+                Moins de 24 h : contactez la clinique {rdv.clinique.nom} pour
+                l’annuler ou le déplacer.
+            </p>
+        );
+    }
+
+    return (
+        <div className="flex gap-2">
+            <Button variant="outline" size="sm" asChild>
+                <Link href={create({ query: { remplace: rdv.id } })}>
+                    Déplacer
+                </Link>
+            </Button>
+            <Annuler rdv={rdv} />
+        </div>
+    );
+}
+
 export default function MesRendezVous({
     dossier,
     aVenir,
@@ -141,7 +220,15 @@ export default function MesRendezVous({
                 ) : (
                     <ul className="space-y-3" role="tabpanel">
                         {liste.map((rdv) => (
-                            <CarteRendezVous key={rdv.id} rdv={rdv} />
+                            <CarteRendezVous
+                                key={rdv.id}
+                                rdv={rdv}
+                                actions={
+                                    onglet === 'aVenir' ? (
+                                        <Actions rdv={rdv} />
+                                    ) : undefined
+                                }
+                            />
                         ))}
                     </ul>
                 )}

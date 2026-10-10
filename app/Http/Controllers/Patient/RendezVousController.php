@@ -44,18 +44,34 @@ class RendezVousController extends Controller
         /** @var User $compte */
         $compte = $request->user();
         $remplace = $request->remplace();
+        $clinique = Clinique::query()->findOrFail((int) $request->validated('clinique_id'));
 
-        $booking->reserver(
-            $request->patient(),
-            Praticien::query()->findOrFail((int) $request->validated('praticien_id')),
-            Clinique::query()->findOrFail((int) $request->validated('clinique_id')),
-            $request->debut(),
-            $request->motif(),
-            $compte,
-            $remplace,
-        );
+        // Un report garde le praticien et le motif du rendez-vous d'origine.
+        $remplace !== null
+            ? $booking->reporter($remplace, $clinique, $request->debut(), $compte)
+            : $booking->reserver(
+                $request->patient(),
+                Praticien::query()->findOrFail((int) $request->validated('praticien_id')),
+                $clinique,
+                $request->debut(),
+                $request->motif(),
+                $compte,
+            );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $remplace ? 'Rendez-vous déplacé.' : 'Rendez-vous confirmé.']);
+
+        return to_route('patient.rendez-vous.index');
+    }
+
+    /** Annulation par le patient jusqu'à 24 h avant (RG-02) ; le rendez-vous d'un autre dossier est introuvable. */
+    public function destroy(Request $request, RendezVous $rendezVous, BookingService $booking): RedirectResponse
+    {
+        /** @var User $compte */
+        $compte = $request->user();
+        abort_unless($compte->patient !== null && $rendezVous->patient_id === $compte->patient->id, 404);
+
+        $booking->annuler($rendezVous, $compte);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Rendez-vous annulé. Votre praticien est prévenu.']);
 
         return to_route('patient.rendez-vous.index');
     }

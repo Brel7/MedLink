@@ -13,7 +13,11 @@ use App\Models\Patient;
 use App\Models\Praticien;
 use App\Models\RendezVous;
 use App\Models\User;
+use App\Notifications\RendezVous\AlerteAnnulation;
+use App\Notifications\RendezVous\MessageRendezVous;
+use App\Notifications\RendezVous\RendezVousAnnule;
 use App\Notifications\RendezVous\RendezVousConfirme;
+use App\Notifications\RendezVous\RendezVousDeplace;
 use App\Notifications\RendezVous\RendezVousParLeStandard;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -53,7 +57,7 @@ class BookingService
                 Patient::query()->whereKey($patient->id)->lockForUpdate()->first();
 
                 // L'ancien rendez-vous est libéré d'abord : le nouveau créneau peut chevaucher l'ancien.
-                $remplace?->update(['statut' => StatutRendezVous::Annule, 'annule_par' => $role, 'annule_le' => $now]);
+                abort_if($remplace !== null && ! $this->liberer($remplace, $role, $now), 403);
 
                 $futurs = RendezVous::query()->where('patient_id', $patient->id)->confirmes()->futurs()->count();
                 if ($this->rules->limiteAtteinte($futurs)) {
@@ -109,6 +113,83 @@ class BookingService
         }
 
         return $rdv;
+    }
+
+    /**
+     * Annulation (PAT-06, PRA-08, ADM-07). Le patient est tenu par le délai de 24 h (RG-02) ; le
+     * praticien est alerté (PRA-07) ; le patient est prévenu quand ce n'est pas lui qui annule.
+     */
+    public function annuler(RendezVous $rdv, User $auteur): void
+    {
+        $role = $auteur->primaryRole() ?? abort(403);
+        $now = CarbonImmutable::now();
+        $this->autoriser($rdv, $role, $now);
+
+        // Mise à jour conditionnelle : deux annulations simultanées ne notifient qu'une fois.
+        abort_unless(DB::transaction(fn () => $this->liberer($rdv, $role, $now)), 403);
+        $rdv->refresh();
+
+        audit()->record('rendez_vous.cancelled', $rdv, context: $this->contexte($rdv, $role));
+
+        if ($role !== Role::Praticien) {
+            $rdv->praticien->user->notify(new AlerteAnnulation($rdv, $role));
+        }
+
+        if ($role !== Role::Patient) {
+            $this->notifierPatient($rdv, new RendezVousAnnule($rdv, $role, $role === Role::Praticien ? $this->propositions($rdv, $now) : []));
+        }
+    }
+
+    /** Report (PAT-06, PRA-08) : même praticien, même motif ; un seul email « déplacé ». */
+    public function reporter(RendezVous $rdv, Clinique $clinique, CarbonImmutable $debut, User $auteur): RendezVous
+    {
+        $role = $auteur->primaryRole() ?? abort(403);
+        $this->autoriser($rdv, $role, CarbonImmutable::now());
+
+        $nouveau = $this->reserver($rdv->patient, $rdv->praticien, $clinique, $debut, $rdv->motif, $auteur, $rdv);
+        $this->notifierPatient($nouveau, new RendezVousDeplace($nouveau, $rdv->refresh()));
+
+        return $nouveau;
+    }
+
+    /** Le délai de 24 h a son propre message ; tout autre cas (passé, annulé, DSI) est un refus 403. */
+    private function autoriser(RendezVous $rdv, Role $role, CarbonImmutable $now): void
+    {
+        if ($this->rules->modifiablePar($rdv, $role, $now)) {
+            return;
+        }
+
+        if ($role === Role::Patient && $this->rules->modifiablePar($rdv, Role::Praticien, $now)) {
+            throw $this->refus('Ce rendez-vous a lieu dans moins de 24 heures : contactez la clinique pour l’annuler ou le déplacer.');
+        }
+
+        abort(403);
+    }
+
+    /** Annule le rendez-vous s'il est encore confirmé ; faux s'il a été modifié entre-temps. */
+    private function liberer(RendezVous $rdv, Role $role, CarbonImmutable $now): bool
+    {
+        return RendezVous::query()
+            ->whereKey($rdv->id)
+            ->where('statut', StatutRendezVous::Confirme->value)
+            ->update([
+                'statut' => StatutRendezVous::Annule->value,
+                'annule_par' => $role->value,
+                'annule_le' => $now->utc(),
+                'updated_at' => $now->utc(),
+            ]) === 1;
+    }
+
+    /** @return list<string> Les 3 prochains créneaux libres du praticien, hors créneau annulé. */
+    private function propositions(RendezVous $rdv, CarbonImmutable $now): array
+    {
+        $praticien = $rdv->praticien;
+
+        return array_values($this->slots->slots(collect([$praticien]), $now, $now->addWeeks((int) config('medlink.agenda.horizon_weeks')))
+            ->filter(fn (Slot $slot) => $this->rules->delaiMinimumRespecte($slot->start, $now) && ! $slot->start->equalTo($rdv->debut))
+            ->take(3)
+            ->map(fn (Slot $slot) => MessageRendezVous::creneau($slot->start, (string) $praticien->cliniques->firstWhere('id', $slot->cliniqueId)?->nom))
+            ->all());
     }
 
     /** Le créneau [debut, debut + durée) fait-il partie des créneaux libres calculés ? */
