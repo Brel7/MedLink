@@ -3,6 +3,7 @@
 use App\Http\Controllers\Agenda\AbsenceController;
 use App\Http\Controllers\Agenda\AgendaController;
 use App\Http\Controllers\Agenda\DisponibiliteController;
+use App\Http\Controllers\Praticien\PatientController;
 use App\Http\Controllers\Praticien\RendezVousController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,5 +27,11 @@ Route::middleware('role:praticien')->prefix('praticien')->name('praticien.')->gr
         Route::delete('/', [RendezVousController::class, 'destroy'])->middleware('throttle:rendez-vous')->name('destroy');
         Route::post('deplacer', [RendezVousController::class, 'move'])->middleware('throttle:rendez-vous')->name('move');
         Route::post('non-honore', [RendezVousController::class, 'noShow'])->middleware('throttle:rendez-vous')->name('no-show');
+    });
+
+    // Dossier médical (PRA-04) : la policy vérifie la relation thérapeutique, chaque ouverture est journalisée.
+    Route::middleware('permission:dossier.access-own')->group(function () {
+        Route::get('patients', [PatientController::class, 'index'])->middleware('throttle:creneaux')->name('patients.index');
+        Route::get('patients/{patient}', [PatientController::class, 'show'])->middleware('throttle:creneaux')->name('patients.show');
     });
 });

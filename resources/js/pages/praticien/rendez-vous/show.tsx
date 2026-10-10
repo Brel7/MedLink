@@ -1,5 +1,5 @@
 import { Form, Head, Link } from '@inertiajs/react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, FolderHeart } from 'lucide-react';
 import { useState } from 'react';
 import RendezVousController from '@/actions/App/Http/Controllers/Praticien/RendezVousController';
 import Heading from '@/components/heading';
@@ -145,8 +145,9 @@ function Annuler({ rdv }: { rdv: RendezVousDetail }) {
 
 export default function RendezVousPraticien({
     rendezVous: rdv,
+    dossierUrl,
     ...semaine
-}: SemaineCreneaux & { rendezVous: RendezVousDetail }) {
+}: SemaineCreneaux & { rendezVous: RendezVousDetail; dossierUrl: string }) {
     const [choisi, setChoisi] = useState<Creneau | null>(null);
 
     return (
@@ -184,6 +185,11 @@ export default function RendezVousPraticien({
                         </dd>
                     </dl>
                     <div className="flex flex-col items-start gap-2 sm:items-end">
+                        <Button variant="outline" asChild>
+                            <Link href={dossierUrl}>
+                                <FolderHeart /> Ouvrir le dossier
+                            </Link>
+                        </Button>
                         {rdv.modifiable && <Annuler rdv={rdv} />}
                         {rdv.nonHonorable && (
                             <Form {...RendezVousController.noShow.form(rdv.id)}>
