@@ -69,6 +69,7 @@ function Deplacer({
                 <Form
                     {...RendezVousController.move.form(rdv.id)}
                     options={{ preserveScroll: true }}
+                    onSuccess={onClose}
                 >
                     {({ errors, processing }) => (
                         <>
@@ -202,13 +203,19 @@ export default function RendezVousPraticien({
                 {rdv.modifiable && (
                     <section className="space-y-4">
                         <h2 className="text-lg font-semibold">
-                            Déplacer vers un autre de vos créneaux libres
+                            Déplacer vers un autre de vos créneaux libres à la
+                            clinique {rdv.clinique.nom}
                         </h2>
+                        <p className="text-sm text-muted-foreground">
+                            Le patient a choisi cette clinique : pour une autre
+                            ville, annulez le rendez-vous, il recevra vos
+                            prochains créneaux libres.
+                        </p>
                         <RechercheCreneaux
                             semaine={semaine}
                             hrefFor={(query) => show.url(rdv.id, { query })}
                             onChoisir={setChoisi}
-                            masquer={['specialite', 'praticien']}
+                            masquer={['specialite', 'clinique', 'praticien']}
                         />
                     </section>
                 )}

@@ -101,6 +101,45 @@ it('moves an appointment and tells the patient', function () {
     Notification::assertSentTo($this->compte, RendezVousDeplace::class);
 });
 
+/** Le praticien consulte aussi à Sfax le mercredi : un créneau libre existe dans une autre clinique. */
+function consulteAussiASfax(object $test): Clinique
+{
+    $sfax = Clinique::firstOrCreate(['nom' => 'Sfax'], ['ville' => 'Sfax', 'couleur' => '#B5651D']);
+    $test->fiche->cliniques()->attach($sfax->id);
+    Disponibilite::create([
+        'praticien_id' => $test->fiche->id, 'clinique_id' => $sfax->id,
+        'jour_semaine' => 3, 'debut_minutes' => 480, 'fin_minutes' => 600,
+    ]);
+
+    return $sfax;
+}
+
+it('keeps a moved appointment in the clinic the patient chose', function () {
+    $sfax = consulteAussiASfax($this);
+
+    $this->actingAs($this->medecin)
+        ->post(route('praticien.rendez-vous.move', $this->rdv), [
+            'clinique_id' => $sfax->id,
+            'debut' => '2026-10-14T08:00:00+01:00',
+        ])
+        ->assertSessionHasErrors('debut');
+
+    expect(RendezVous::where('remplace_id', $this->rdv->id)->exists())->toBeFalse()
+        ->and($this->rdv->fresh()->statut)->toBe(StatutRendezVous::Confirme);
+});
+
+it('offers only slots of the appointment clinic when moving', function () {
+    consulteAussiASfax($this);
+
+    $this->actingAs($this->medecin)
+        ->get(route('praticien.rendez-vous.show', $this->rdv))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filtres.clinique', $this->tunis->id)
+            ->where('jours', fn ($jours) => collect($jours)->flatMap(fn ($jour) => $jour['creneaux'])
+                ->every(fn ($creneau) => $creneau['cliniqueId'] === $this->tunis->id)));
+});
+
 it('never marks a future appointment as no-show', function () {
     $this->actingAs($this->medecin)
         ->post(route('praticien.rendez-vous.no-show', $this->rdv))

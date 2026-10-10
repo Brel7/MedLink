@@ -426,6 +426,23 @@ if (SET === 'rendez-vous-c2') {
     });
 }
 
+// Déplacement par le praticien : même clinique, jour férié affiché vide, fenêtre fermée après confirmation.
+if (SET === 'rendez-vous-deplacement') {
+    await session('rendez-vous-deplacement', 9351, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go(`/praticien/rendez-vous/${process.argv[4]}?date=2026-10-15`);
+        await p.shot('deplacement-meme-clinique-jour-ferie.png');
+        await p.eval(
+            `[...document.querySelectorAll('button[aria-label*=" avec "]')][0]?.click()`,
+        );
+        await sleep(1500);
+        await p.shot('deplacement-confirmation.png');
+        await p.press('Confirmer le déplacement');
+        await sleep(2500);
+        await p.shot('deplacement-effectue.png');
+    });
+}
+
 if (SET === 'rendez-vous-b2') {
     await session('rendez-vous-b-benali', 9345, async (p) => {
         await p.login('dr.benali@demo.medlink.tn', true);

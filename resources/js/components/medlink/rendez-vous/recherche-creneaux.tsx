@@ -172,87 +172,84 @@ export default function RechercheCreneaux({
             </div>
 
             <div className="space-y-4">
-                {jours
-                    .filter((jour) => jour.creneaux.length > 0)
-                    .map((jour) => {
-                        const parPraticien = new Map<string, Creneau[]>();
+                {jours.map((jour) => {
+                    const parPraticien = new Map<string, Creneau[]>();
 
-                        jour.creneaux.forEach((c) => {
-                            const cle = `${c.praticienId}-${c.cliniqueId}`;
-                            parPraticien.set(cle, [
-                                ...(parPraticien.get(cle) ?? []),
-                                c,
-                            ]);
-                        });
+                    jour.creneaux.forEach((c) => {
+                        const cle = `${c.praticienId}-${c.cliniqueId}`;
+                        parPraticien.set(cle, [
+                            ...(parPraticien.get(cle) ?? []),
+                            c,
+                        ]);
+                    });
 
-                        return (
-                            <section
-                                key={jour.date}
-                                className="rounded-lg border"
-                                aria-label={formatLongDate(jour.date)}
-                            >
-                                <h2 className="border-b bg-muted/40 px-4 py-2 text-sm font-semibold first-letter:uppercase">
-                                    {formatLongDate(jour.date)}
-                                </h2>
-                                <div className="divide-y">
-                                    {[...parPraticien.values()].map(
-                                        (creneaux) => {
-                                            const premier = creneaux[0];
+                    return (
+                        <section
+                            key={jour.date}
+                            className="rounded-lg border"
+                            aria-label={formatLongDate(jour.date)}
+                        >
+                            <h2 className="border-b bg-muted/40 px-4 py-2 text-sm font-semibold first-letter:uppercase">
+                                {formatLongDate(jour.date)}
+                            </h2>
+                            <div className="divide-y">
+                                {jour.creneaux.length === 0 && (
+                                    <p className="px-4 py-3 text-sm text-muted-foreground">
+                                        Aucun créneau libre ce jour.
+                                    </p>
+                                )}
+                                {[...parPraticien.values()].map((creneaux) => {
+                                    const premier = creneaux[0];
 
-                                            return (
-                                                <div
-                                                    key={`${premier.praticienId}-${premier.cliniqueId}`}
-                                                    className="grid gap-3 px-4 py-3 md:grid-cols-[16rem_1fr]"
-                                                >
-                                                    <div className="text-sm">
-                                                        <p className="font-medium">
-                                                            {
-                                                                premier.praticienNom
-                                                            }
-                                                        </p>
-                                                        <p className="text-muted-foreground">
-                                                            {premier.specialite}
-                                                            {' · '}
-                                                            <span
-                                                                className="mr-1 inline-block size-2 rounded-full"
-                                                                style={{
-                                                                    backgroundColor:
-                                                                        premier.couleur,
-                                                                }}
-                                                                aria-hidden
-                                                            />
-                                                            {
-                                                                premier.cliniqueNom
-                                                            }
-                                                        </p>
-                                                    </div>
-                                                    <div className="flex flex-wrap gap-2">
-                                                        {creneaux.map((c) => (
-                                                            <Button
-                                                                key={c.debut}
-                                                                variant="outline"
-                                                                size="sm"
-                                                                className="tabular-nums"
-                                                                style={{
-                                                                    borderLeft: `3px solid ${c.couleur}`,
-                                                                }}
-                                                                aria-label={`${heure(c.debut)} avec ${c.praticienNom}, clinique ${c.cliniqueNom}`}
-                                                                onClick={() =>
-                                                                    onChoisir(c)
-                                                                }
-                                                            >
-                                                                {heure(c.debut)}
-                                                            </Button>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            );
-                                        },
-                                    )}
-                                </div>
-                            </section>
-                        );
-                    })}
+                                    return (
+                                        <div
+                                            key={`${premier.praticienId}-${premier.cliniqueId}`}
+                                            className="grid gap-3 px-4 py-3 md:grid-cols-[16rem_1fr]"
+                                        >
+                                            <div className="text-sm">
+                                                <p className="font-medium">
+                                                    {premier.praticienNom}
+                                                </p>
+                                                <p className="text-muted-foreground">
+                                                    {premier.specialite}
+                                                    {' · '}
+                                                    <span
+                                                        className="mr-1 inline-block size-2 rounded-full"
+                                                        style={{
+                                                            backgroundColor:
+                                                                premier.couleur,
+                                                        }}
+                                                        aria-hidden
+                                                    />
+                                                    {premier.cliniqueNom}
+                                                </p>
+                                            </div>
+                                            <div className="flex flex-wrap gap-2">
+                                                {creneaux.map((c) => (
+                                                    <Button
+                                                        key={c.debut}
+                                                        variant="outline"
+                                                        size="sm"
+                                                        className="tabular-nums"
+                                                        style={{
+                                                            borderLeft: `3px solid ${c.couleur}`,
+                                                        }}
+                                                        aria-label={`${heure(c.debut)} avec ${c.praticienNom}, clinique ${c.cliniqueNom}`}
+                                                        onClick={() =>
+                                                            onChoisir(c)
+                                                        }
+                                                    >
+                                                        {heure(c.debut)}
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </section>
+                    );
+                })}
             </div>
         </div>
     );

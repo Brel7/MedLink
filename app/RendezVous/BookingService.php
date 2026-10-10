@@ -140,11 +140,18 @@ class BookingService
         }
     }
 
-    /** Report (PAT-06, PRA-08) : même praticien, même motif ; un seul email « déplacé ». */
+    /**
+     * Report (PAT-06, PRA-08) : même praticien, même motif ; un seul email « déplacé ». Le praticien
+     * garde la clinique choisie par le patient, souvent celle de sa ville.
+     */
     public function reporter(RendezVous $rdv, Clinique $clinique, CarbonImmutable $debut, User $auteur): RendezVous
     {
         $role = $auteur->primaryRole() ?? abort(403);
         $this->autoriser($rdv, $role, CarbonImmutable::now());
+
+        if ($role === Role::Praticien && $clinique->id !== $rdv->clinique_id) {
+            throw $this->refus('Le rendez-vous reste dans la clinique choisie par le patient : proposez-lui un créneau de cette clinique, ou annulez-le.');
+        }
 
         $nouveau = $this->reserver($rdv->patient, $rdv->praticien, $clinique, $debut, $rdv->motif, $auteur, $rdv);
         $this->notifierPatient($nouveau, new RendezVousDeplace($nouveau, $rdv->refresh()));

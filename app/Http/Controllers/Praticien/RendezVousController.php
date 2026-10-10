@@ -43,8 +43,13 @@ class RendezVousController extends Controller
                 'modifiable' => $rules->modifiablePar($rendezVous, Role::Praticien, $now),
                 'nonHonorable' => $rendezVous->statut === StatutRendezVous::Confirme && ! $rendezVous->debut->greaterThan($now),
             ],
-            // Le praticien déplace sans délai minimum : seuls ses propres créneaux libres sont proposés.
-            ...$recherche->semaine($request->jour(), praticien: $rendezVous->praticien_id, delaiMinimum: false),
+            // Le praticien déplace sans délai minimum, vers ses propres créneaux libres dans la clinique choisie par le patient.
+            ...$recherche->semaine(
+                $request->jour(),
+                clinique: $rendezVous->clinique_id,
+                praticien: $rendezVous->praticien_id,
+                delaiMinimum: false,
+            ),
         ]);
     }
 
