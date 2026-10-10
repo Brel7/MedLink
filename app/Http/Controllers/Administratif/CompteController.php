@@ -101,6 +101,12 @@ class CompteController extends Controller
         return $this->afficherMotDePasse($request, $user, $motDePasse);
     }
 
+    /** Recharger la page du mot de passe (adresse du POST) ramène à la liste : il n'est jamais réaffiché. */
+    public function reloadTemporaryPassword(): RedirectResponse
+    {
+        return to_route('administratif.comptes.index');
+    }
+
     /**
      * Le mot de passe en clair n'existe que dans cette réponse (spec SP5 R5) : ni session, ni flash,
      * ni cache du navigateur. Recharger la page ramène à la liste, sans lui.

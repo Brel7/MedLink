@@ -110,6 +110,12 @@ class DossierPatientController extends Controller
         return $reponse;
     }
 
+    /** Recharger la page du code (adresse du POST) ramène à la fiche : le code n'est jamais réaffiché. */
+    public function reloadCode(Patient $patient): RedirectResponse
+    {
+        return to_route('administratif.dossiers.show', $patient);
+    }
+
     /** @return array<string, mixed> */
     private function fiche(Patient $patient): array
     {

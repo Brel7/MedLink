@@ -17,6 +17,8 @@ Route::middleware(['role:administratif', 'permission:comptes.manage'])
         Route::post('{user}/desactiver', [CompteController::class, 'deactivate'])->middleware('throttle:administration')->name('deactivate');
         Route::post('{user}/reactiver', [CompteController::class, 'reactivate'])->middleware('throttle:administration')->name('reactivate');
         Route::post('{user}/mot-de-passe', [CompteController::class, 'temporaryPassword'])->middleware('throttle:administration')->name('temporary-password');
+        // Recharger la page du mot de passe (adresse du POST) ramène à la liste, sans le réafficher.
+        Route::get('{user}/mot-de-passe', [CompteController::class, 'reloadTemporaryPassword'])->name('temporary-password.reload');
     });
 
 // Dossiers patients (ADM-04, RG-09) : création après contrôle de l'identité, code d'activation affiché une fois.
@@ -31,6 +33,8 @@ Route::middleware(['role:administratif', 'permission:dossiers-patients.manage'])
         Route::get('{patient}', [DossierPatientController::class, 'show'])->middleware('throttle:creneaux')->name('show');
         Route::post('{patient}/identite', [DossierPatientController::class, 'verifyIdentity'])->middleware('throttle:administration')->name('verify-identity');
         Route::post('{patient}/code', [DossierPatientController::class, 'issueCode'])->middleware('throttle:administration')->name('issue-code');
+        // Recharger la page du code (adresse du POST) ramène à la fiche, sans le réafficher.
+        Route::get('{patient}/code', [DossierPatientController::class, 'reloadCode'])->name('issue-code.reload');
     });
 
 // Rendez-vous pris par le standard (ADM-07) : recherche du dossier par numéro exact, sans le motif.

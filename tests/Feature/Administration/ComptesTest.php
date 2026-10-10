@@ -172,3 +172,14 @@ it('keeps the temporary password page out of the browser cache', function () {
     $this->actingAs($this->admin)->post(route('administratif.comptes.store'), ['name' => 'Rim', 'email' => 'rim@clinique.tn'])
         ->assertHeader('Cache-Control', 'no-store, private');
 });
+
+// Démonstration du lot A : recharger la page du mot de passe temporaire ne doit ni échouer ni le réafficher.
+it('sends a reload of the temporary password page back to the list', function () {
+    $cible = userWithRole(Role::Praticien);
+    $empreinte = $cible->password;
+
+    $this->actingAs($this->admin)->get("/administratif/comptes/{$cible->id}/mot-de-passe")
+        ->assertRedirect(route('administratif.comptes.index'));
+
+    expect($cible->refresh()->password)->toBe($empreinte);
+});

@@ -138,3 +138,13 @@ it('forbids the screens to every other role', function (Role $role) {
     $this->actingAs($autre)->post(route('administratif.dossiers.store'), $this->saisie)->assertForbidden();
     $this->actingAs($autre)->post(route('administratif.dossiers.issue-code', $patient))->assertForbidden();
 })->with([Role::Praticien, Role::Patient, Role::Dsi]);
+
+// Démonstration du lot A : recharger la page du code (adresse de l'action POST) donnait une erreur 405.
+it('sends a reload of the code page back to the record, without the code', function () {
+    $patient = Patient::factory()->create();
+
+    $this->actingAs($this->admin)->get("/administratif/dossiers/{$patient->id}/code")
+        ->assertRedirect(route('administratif.dossiers.show', $patient));
+
+    expect(ActivationCode::count())->toBe(0);
+});
