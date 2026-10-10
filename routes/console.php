@@ -10,3 +10,9 @@ Artisan::command('inspire', function () {
 
 // Rappels 24 h avant (PAT-09) : service Docker « scheduler » (php artisan schedule:work).
 Schedule::command('rendez-vous:rappels')->everyFifteenMinutes()->withoutOverlapping(10);
+
+// Sauvegarde chiffrée quotidienne (SEC-11), heure de Tunis ; le verrou d'une heure couvre une base volumineuse.
+Schedule::command('sauvegardes:creer')
+    ->dailyAt((string) config('medlink.sauvegardes.heure'))
+    ->timezone((string) config('medlink.agenda.timezone'))
+    ->withoutOverlapping(60);

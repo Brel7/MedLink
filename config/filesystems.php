@@ -48,6 +48,20 @@ return [
             'report' => false,
         ],
 
+        // Copie hors site des sauvegardes chiffrées (SEC-11) : stockage compatible S3 (MinIO en développement,
+        // hébergeur tunisien en production, SEC-10). Le compte applicatif peut déposer et relire, jamais supprimer.
+        'sauvegardes_distantes' => [
+            'driver' => 's3',
+            'key' => env('BACKUP_S3_KEY'),
+            'secret' => env('BACKUP_S3_SECRET'),
+            'region' => env('BACKUP_S3_REGION', 'us-east-1'),
+            'bucket' => env('BACKUP_S3_BUCKET', 'medlink-sauvegardes'),
+            'endpoint' => env('BACKUP_S3_ENDPOINT'),
+            'use_path_style_endpoint' => true,
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

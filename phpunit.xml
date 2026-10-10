@@ -12,10 +12,12 @@
             <directory>tests/Feature</directory>
         </testsuite>
     </testsuites>
-    <!-- Tests du vrai clamd, exclus par défaut : lancer le groupe clamav avec le conteneur démarré. -->
+    <!-- Tests des vrais outils, exclus par défaut : lancer le groupe clamav (conteneur clamav démarré) ou
+         exploitation (pg_dump, age et MinIO réels) explicitement. -->
     <groups>
         <exclude>
             <group>clamav</group>
+            <group>exploitation</group>
         </exclude>
     </groups>
     <source>
