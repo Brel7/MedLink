@@ -26,7 +26,18 @@ class AgendaPresenter
         $jours = $vue === 'jour' ? 1 : 7;
         $debut = $vue === 'jour' ? $date->startOfDay() : $date->startOfWeek(CarbonImmutable::MONDAY);
         $fin = $debut->addDays($jours);
-        $cliniques = $praticien->cliniques()->orderBy('nom')->get();
+        $rendezVous = $praticien->rendezVous()
+            ->whereIn('statut', ['confirme', 'non_honore'])
+            ->where('debut', '<', $fin->utc())
+            ->where('fin', '>', $debut->utc())
+            ->with('patient')
+            ->orderBy('debut')
+            ->get();
+        // Une clinique détachée garde ses rendez-vous confirmés (PRA-03) : elle reste dans la légende pour les dessiner.
+        $cliniques = Clinique::query()
+            ->whereIn('id', $praticien->cliniques()->pluck('cliniques.id')->merge($rendezVous->pluck('clinique_id')))
+            ->orderBy('nom')
+            ->get();
         $iso = fn (CarbonImmutable $moment) => $moment->setTimezone($timezone)->toIso8601String();
 
         return [
@@ -42,13 +53,7 @@ class AgendaPresenter
                     'cliniqueId' => $slot->cliniqueId,
                 ])
                 ->values(),
-            'rendezVous' => $praticien->rendezVous()
-                ->whereIn('statut', ['confirme', 'non_honore'])
-                ->where('debut', '<', $fin->utc())
-                ->where('fin', '>', $debut->utc())
-                ->with('patient')
-                ->orderBy('debut')
-                ->get()
+            'rendezVous' => $rendezVous
                 ->map(fn (RendezVous $rdv) => [
                     'id' => $rdv->id,
                     'debut' => $iso($rdv->debut),

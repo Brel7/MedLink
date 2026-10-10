@@ -117,6 +117,19 @@ it('flags appointments in a clinic the practitioner no longer works in (Review F
         ->and($this->medecin->notifications()->count())->toBe(1);
 });
 
+it('still draws an appointment of a detached clinic in the agenda, with that clinic', function () {
+    $rdvSousse = ($this->rdv)($this->fiche, $this->sousse, '2026-10-14 09:00');
+    Disponibilite::where('clinique_id', $this->sousse->id)->delete();
+    $this->fiche->cliniques()->detach($this->sousse->id);
+
+    $this->actingAs($this->medecin)
+        ->get(route('praticien.agenda', ['date' => '2026-10-14']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('agenda.rendezVous', fn ($liste) => collect($liste)->pluck('id')->contains($rdvSousse->id))
+            ->where('agenda.cliniques', fn ($liste) => collect($liste)->pluck('id')->contains($this->sousse->id)));
+});
+
 it('flags appointments of a deactivated clinic or specialty', function () {
     $this->actingAs($this->admin)
         ->put(route('administratif.referentiel.cliniques.update', $this->tunis), [

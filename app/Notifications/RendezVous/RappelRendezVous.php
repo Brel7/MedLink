@@ -2,6 +2,7 @@
 
 namespace App\Notifications\RendezVous;
 
+use App\Enums\StatutRendezVous;
 use App\Models\RendezVous;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
@@ -22,6 +23,12 @@ class RappelRendezVous extends Notification implements ShouldQueue
     public function via(object $notifiable): array
     {
         return ['mail'];
+    }
+
+    /** File d'attente en retard : un rendez-vous annulé ou déplacé entre-temps ne reçoit pas de rappel. */
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return $this->rdv->fresh()?->statut === StatutRendezVous::Confirme;
     }
 
     public function toMail(object $notifiable): MailMessage

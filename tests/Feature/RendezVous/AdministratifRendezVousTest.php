@@ -165,6 +165,16 @@ it('shows the slot search for a record, and only its own appointments to move', 
         ->assertNotFound();
 });
 
+it('logs every opening of a record by its id, not only the number search', function () {
+    $this->actingAs($this->admin)
+        ->get(route('administratif.rendez-vous.create', $this->patient))
+        ->assertOk();
+
+    $trace = AuditLog::where('action', 'rendez_vous.record_viewed')->sole();
+    expect((int) $trace->subject_id)->toBe($this->patient->id)
+        ->and($trace->context['record_number'])->toBe('ML-000102');
+});
+
 it('is reserved to the front desk', function (Role $role) {
     $user = $role === Role::Praticien ? $this->medecin : userWithRole($role);
 

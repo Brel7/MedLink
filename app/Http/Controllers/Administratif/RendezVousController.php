@@ -53,6 +53,8 @@ class RendezVousController extends Controller
 
     public function create(CreneauxRequest $request, Patient $patient, RechercheCreneaux $recherche, BookingRules $rules): Response
     {
+        // L'identité du dossier est consultée ici aussi : l'adresse porte l'identifiant interne, pas le numéro.
+        audit()->record('rendez_vous.record_viewed', $patient, context: ['record_number' => $patient->record_number]);
         $remplace = null;
 
         if ($request->filtre('remplace') !== null) {

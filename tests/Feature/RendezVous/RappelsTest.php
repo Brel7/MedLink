@@ -185,5 +185,18 @@ it('schedules the reminders every 15 minutes without overlapping', function () {
 
     expect($event)->not->toBeNull()
         ->and($event->expression)->toBe('*/15 * * * *')
-        ->and($event->withoutOverlapping)->toBeTrue();
+        ->and($event->withoutOverlapping)->toBeTrue()
+        // Un service arrêté en pleine exécution ne bloque pas les rappels 24 h (durée par défaut du verrou).
+        ->and($event->expiresAt)->toBe(10);
+});
+
+it('drops a queued reminder when the appointment was cancelled meanwhile', function () {
+    $rdv = ($this->rdv)($this->maintenant->addHours(23));
+    $rappel = new RappelRendezVous($rdv);
+
+    expect($rappel->shouldSend($this->compte, 'mail'))->toBeTrue();
+
+    $rdv->update(['statut' => StatutRendezVous::Annule, 'annule_par' => Role::Praticien, 'annule_le' => now()]);
+
+    expect($rappel->shouldSend($this->compte, 'mail'))->toBeFalse();
 });

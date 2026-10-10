@@ -9,4 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // Rappels 24 h avant (PAT-09) : service Docker « scheduler » (php artisan schedule:work).
-Schedule::command('rendez-vous:rappels')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('rendez-vous:rappels')->everyFifteenMinutes()->withoutOverlapping(10);
