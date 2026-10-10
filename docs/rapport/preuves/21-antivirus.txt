@@ -1,0 +1,36 @@
+Dr Ben Ali dépose des fichiers dans le dossier de Sami Kefi ; 7 fichier(s) chiffré(s) sur disque au départ
+
+
+### 1. Fichiers refusés (ClamAV en service)
+
+  analyse.pdf (vrai PDF contenant EICAR)       → REFUS : Ce fichier a été bloqué par l’analyse antivirus.
+  eicar.pdf (EICAR brut, renommé en .pdf)      → REFUS : Formats acceptés : PDF, JPEG ou PNG, 10 Mo au plus.
+  ordonnance.pdf (exécutable Windows renommé)  → REFUS : Formats acceptés : PDF, JPEG ou PNG, 10 Mo au plus.
+  radio.png (texte renommé)                    → REFUS : Formats acceptés : PDF, JPEG ou PNG, 10 Mo au plus.
+  bilan.pdf vide                               → REFUS : Formats acceptés : PDF, JPEG ou PNG, 10 Mo au plus.
+  bilan.pdf de 11 Mo                           → REFUS : Formats acceptés : PDF, JPEG ou PNG, 10 Mo au plus.
+
+### 2. ClamAV arrêté (docker compose stop clamav)
+
+  bilan.pdf, vrai PDF sain                     → REFUS : L’analyse antivirus est indisponible, réessayez dans quelques minutes.
+  ClamAV redémarré : prêt
+
+### 3. Résultat
+
+  Fichiers sur disque : 7 avant, 7 après → aucun fichier stocké ✓
+         action          | result |         motif          |    signature    
+-------------------------+--------+------------------------+-----------------
+ document.rejected       | denied | antivirus_indisponible | 
+ document.rejected       | denied | taille                 | 
+ document.rejected       | denied | vide                   | 
+ document.rejected       | denied | format                 | 
+ document.rejected       | denied | format                 | 
+ document.rejected       | denied | format                 | 
+ document.virus_detected | denied |                        | Eicar-Signature
+(7 rows)
+
+### Lecture
+
+Ordre strict : taille, vrai format lu dans les premiers octets (l'extension est ignorée), analyse ClamAV,
+puis seulement chiffrement et stockage. Si l'antivirus ne répond pas, le dépôt est refusé : aucun fichier non
+analysé n'est stocké. Chaque refus est journalisé, sans le titre du document (PRA-06, A04, A08).

@@ -122,6 +122,28 @@ docker compose exec app php artisan queue:retry all                       # seul
 
 `RendezVousDemoSeeder` donne au patient de démonstration trois rendez-vous à venir, sur des créneaux libres à plus de 24 h, et un rendez-vous passé non honoré. Il ne fait rien si le dossier a déjà des rendez-vous, et une installation neuve (`migrate --seed`) l'exécute déjà.
 
+## Dossier médical
+
+- **Praticien** (`dr.benali@demo.medlink.tn`) : **Mes patients** (`/praticien/patients`) liste les patients avec qui il a au moins un rendez-vous confirmé ou passé ; un rendez-vous annulé ne compte pas. Le dossier montre les rendez-vous avec ce patient, les comptes-rendus et les documents ; chaque ouverture est journalisée. Un compte-rendu se rédige depuis le dossier ou depuis un rendez-vous ; le modifier ajoute une version, seul l'auteur le peut et voit l'historique.
+- **Documents** : « Déposer un document » (titre, type, fichier PDF, JPEG ou PNG de 10 Mo au plus). Le vrai format est lu dans le contenu, puis ClamAV analyse le fichier ; ensuite seulement il est chiffré et stocké. Le document reste invisible du patient jusqu'à **Publier** ; le patient reçoit alors un email neutre, sans titre. **Retirer** le masque au patient sans le supprimer.
+- **Patient** (`patient@demo.medlink.tn`) : **Mes résultats** (`/patient/documents`) liste les documents publiés et non retirés ; l'accueil indique ceux qu'il n'a pas encore téléchargés. Le fichier téléchargé porte un nom neutre (`medlink-document-{id}.pdf`).
+- **Personnel administratif et DSI** : aucun accès au dossier médical (403 journalisé).
+- **Tester l'antivirus** : un fichier EICAR brut renommé en `.pdf` est refusé dès le contrôle du format ; pour atteindre ClamAV, placer la chaîne EICAR dans un vrai PDF (voir `ClamAvIntegrationTest`).
+
+Mettre à jour une base de développement existante : créer `MEDLINK_FILES_KEY` (voir plus haut), puis
+
+```bash
+docker compose up -d clamav
+docker compose exec app php artisan migrate
+docker compose exec app php artisan db:seed --class=RoleSeeder        # permissions dossier.access-own, documents.view-own
+docker compose exec app php artisan permission:cache-reset
+docker compose exec app php artisan db:seed --class=DossierDemoSeeder # facultatif : compte-rendu et documents de démonstration
+docker compose exec app npm run build
+docker compose restart app queue
+```
+
+`DossierDemoSeeder` ne fait rien si le dossier du patient de démonstration a déjà un compte-rendu ou un document ; sans ClamAV joignable, il crée le compte-rendu mais aucun fichier.
+
 ## Qualité et sécurité
 
 ```bash

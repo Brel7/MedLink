@@ -1,5 +1,7 @@
 // Captures d’écran authentifiées via le Chrome DevTools Protocol. À lancer sous Windows (Node 22 + Chrome) :
-//   node scripts/captures-authentifiees.mjs <dossier-de-sortie> [socle|referentiel|disponibilites|agenda]
+//   node scripts/captures-authentifiees.mjs <dossier-de-sortie> <série>
+//   séries : socle, referentiel, disponibilites, agenda, rendez-vous-a, rendez-vous-b, rendez-vous-c,
+//   rendez-vous-deplacement, listes-sombres, dossier-a, dossier-b, dossier-c
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -138,6 +140,15 @@ async function session(name, port, scenario, scheme = 'light') {
                 expression: `[...document.querySelectorAll('button')].find((b) => b.textContent.includes(${JSON.stringify(text)}))?.click()`,
             });
             await sleep(2500);
+        },
+        /** Joint un fichier construit en mémoire au champ `selector` (comme un choix dans l'explorateur). */
+        async attach(selector, name, type, base64) {
+            await send('Runtime.evaluate', {
+                expression: `(() => { const bytes = Uint8Array.from(atob(${JSON.stringify(base64)}), (c) => c.charCodeAt(0));
+                const dt = new DataTransfer(); dt.items.add(new File([bytes], ${JSON.stringify(name)}, { type: ${JSON.stringify(type)} }));
+                const el = document.querySelector(${JSON.stringify(selector)}); el.files = dt.files;
+                el.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+            });
         },
         async login(email, withTotp = false) {
             await page.go('/login');
@@ -507,4 +518,98 @@ if (SET === 'rendez-vous-b2') {
         await sleep(3500);
         await p.shot('email-annulation-propositions.png');
     });
+}
+
+// Fichiers de démonstration : un vrai PDF minimal et un texte renommé en .pdf.
+const PDF_DEMO = Buffer.from(
+    '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n',
+).toString('base64');
+const FAUX_PDF = Buffer.from(
+    'Ceci est un simple texte renommé en .pdf',
+).toString('base64');
+// Fichier de test antivirus EICAR dans un vrai PDF : le format est accepté, ClamAV le bloque. Il est
+// encodé ici, pour que l'antivirus de Windows (qui lit ce script) ne mette pas le script en quarantaine.
+const EICAR = Buffer.from(
+    'WDVPIVAlQEFQWzRcUFpYNTQoUF4pN0NDKTd9JEVJQ0FSLVNUQU5EQVJELUFOVElWSVJVUy1URVNULUZJTEUhJEgrSCo=',
+    'base64',
+).toString();
+const PDF_EICAR = Buffer.from(
+    `%PDF-1.4\n1 0 obj\n<< /Length ${EICAR.length} >>\nstream\n${EICAR}\nendstream\nendobj\n%%EOF\n`,
+).toString('base64');
+
+if (SET === 'dossier-b') {
+    await session('dossier-b-benali', 9354, async (p) => {
+        await p.login('dr.benali@demo.medlink.tn', true);
+        await p.go('/praticien/patients');
+        await p.follow('Kefi');
+        await p.press('Déposer un document');
+        await sleep(800);
+        await p.fill('#titre', 'Échographie abdominale');
+        await p.attach(
+            '#fichier',
+            'echographie.pdf',
+            'application/pdf',
+            FAUX_PDF,
+        );
+        // Le bouton « Déposer » de la fenêtre, pas celui qui l'ouvre (« Déposer un document »).
+        const deposer = async () => {
+            await p.eval(
+                `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === 'Déposer')?.click()`,
+            );
+            await sleep(3500);
+        };
+        await p.shot('depot-formulaire.png');
+        await deposer();
+        await p.shot('depot-faux-pdf-refuse.png');
+        await p.attach(
+            '#fichier',
+            'echographie.pdf',
+            'application/pdf',
+            PDF_EICAR,
+        );
+        await deposer();
+        await p.shot('depot-virus-bloque.png');
+        await p.attach(
+            '#fichier',
+            'echographie.pdf',
+            'application/pdf',
+            PDF_DEMO,
+        );
+        await deposer();
+        await p.shot('depot-accepte.png');
+        await p.eval(
+            `[...document.querySelectorAll('li')].find((li) => li.textContent.includes('Échographie abdominale'))?.querySelector('button:not([disabled])')?.click()`,
+        );
+        await sleep(1500);
+        await p.shot('publication-confirmation.png');
+        await p.eval(
+            `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === 'Publier')?.click()`,
+        );
+        await sleep(3500);
+        await p.shot('document-publie.png');
+        await sleep(5000);
+        await p.eval(`location.href = 'http://localhost:8025/view/latest'`);
+        await sleep(3500);
+        await p.shot('email-document-disponible.png');
+    });
+}
+
+if (SET === 'dossier-c') {
+    await session('dossier-c-patient', 9355, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/patient');
+        await p.shot('accueil-nouveaux-documents.png');
+        await p.go('/patient/documents');
+        await p.shot('mes-resultats.png');
+    });
+    await session(
+        'dossier-c-patient-sombre',
+        9356,
+        async (p) => {
+            await p.login('patient@demo.medlink.tn');
+            await p.go('/patient/documents');
+            await p.shot('mes-resultats-sombre.png');
+        },
+        'dark',
+    );
 }
