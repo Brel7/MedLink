@@ -8,9 +8,11 @@ import { edit as editSecurity } from '@/routes/security';
 type Props = {
     role: RoleName;
     displayName: string;
+    /** Encarts propres à l'espace (par exemple le prochain rendez-vous du patient). */
+    children?: React.ReactNode;
 };
 
-export default function RoleDashboard({ role, displayName }: Props) {
+export default function RoleDashboard({ role, displayName, children }: Props) {
     const { auth } = usePage().props;
     const twoFactor = Boolean(auth.user?.two_factor_enabled);
 
@@ -30,6 +32,8 @@ export default function RoleDashboard({ role, displayName }: Props) {
                         seront ouverts au fil des prochaines livraisons.
                     </p>
                 </header>
+
+                {children}
 
                 <section
                     aria-labelledby="security-status"

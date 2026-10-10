@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 
 // Espace patient : chacun ne voit et ne réserve que pour son propre dossier (PAT-04 à PAT-07).
 Route::middleware(['role:patient', 'permission:rendez-vous.book-own'])->prefix('patient')->name('patient.')->group(function () {
+    Route::get('rendez-vous', [RendezVousController::class, 'index'])->name('rendez-vous.index');
     Route::get('rendez-vous/nouveau', CreneauController::class)->middleware('throttle:creneaux')->name('rendez-vous.create');
     Route::post('rendez-vous', [RendezVousController::class, 'store'])->middleware('throttle:rendez-vous')->name('rendez-vous.store');
 });

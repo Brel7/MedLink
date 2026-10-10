@@ -37,7 +37,7 @@ function reservation(array $overrides = []): array
 it('books a slot and returns to the patient space', function () {
     $this->actingAs($this->compte)
         ->post(route('patient.rendez-vous.store'), reservation())
-        ->assertRedirect(route('patient.dashboard'))
+        ->assertRedirect(route('patient.rendez-vous.index'))
         ->assertSessionHasNoErrors();
 
     $rdv = RendezVous::sole();

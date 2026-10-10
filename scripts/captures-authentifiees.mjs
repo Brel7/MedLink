@@ -308,3 +308,34 @@ if (SET === 'agenda') {
         'dark',
     );
 }
+
+if (SET === 'rendez-vous-a') {
+    await session('rendez-vous-a', 9341, async (p) => {
+        await p.login('patient@demo.medlink.tn');
+        await p.go('/patient');
+        await p.shot('accueil-patient-sans-rendez-vous.png');
+        await p.go('/patient/rendez-vous/nouveau');
+        await p.shot('recherche-creneaux.png');
+        const cardio = await p.eval(
+            `[...document.querySelectorAll('#filtre-specialite option')].find((o) => o.textContent.includes('Cardiologie'))?.value`,
+        );
+        await p.go(`/patient/rendez-vous/nouveau?specialite=${cardio}`);
+        await p.shot('recherche-creneaux-cardiologie.png');
+        await p.eval(`document.querySelector('section button')?.click()`);
+        await sleep(1500);
+        await p.eval(`(() => { const el = document.querySelector('#motif');
+            const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+            setter.call(el, 'Essoufflement à l’effort depuis deux semaines');
+            el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await sleep(500);
+        await p.shot('recapitulatif-reservation.png');
+        await p.press('Confirmer le rendez-vous');
+        await sleep(1500);
+        await p.shot('mes-rendez-vous.png');
+        await p.go('/patient');
+        await p.shot('accueil-patient-prochain-rendez-vous.png');
+        await p.eval(`location.href = 'http://localhost:8025/view/latest'`);
+        await sleep(3500);
+        await p.shot('email-confirmation-mailpit.png');
+    });
+}

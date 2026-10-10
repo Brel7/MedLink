@@ -30,7 +30,7 @@ class RendezVousConfirme extends Notification implements ShouldQueue
             $this->rdv,
             ['Votre rendez-vous est confirmé.'],
             'Voir mes rendez-vous',
-            route('patient.dashboard'),
+            route('patient.rendez-vous.index'),
         );
     }
 }

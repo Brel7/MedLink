@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import { index as referentielCliniques } from '@/routes/administratif/referentiel/cliniques';
 import { show as agendasAdministratif } from '@/routes/administratif/agendas';
 import { agenda as agendaPraticien } from '@/routes/praticien';
+import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
 import {
     CalendarDays,
     ClipboardList,
@@ -34,6 +35,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Prendre, déplacer ou annuler un rendez-vous dans l’une des trois cliniques.',
             icon: CalendarDays,
+            href: rendezVousPatient.url(),
         },
         {
             title: 'Mes résultats',
