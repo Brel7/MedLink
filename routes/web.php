@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Activation\CreateAccountController;
 use App\Http\Controllers\Activation\VerifyCodeController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Security\ForcedMfaController;
 use App\Http\Controllers\Security\ForcedPasswordController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -44,6 +45,10 @@ Route::middleware(['auth', 'verified'])->prefix('securite')->name('security.')->
 // Espaces par rôle (SEC-01) : authentification, email vérifié, mot de passe définitif, puis rôle.
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', [DashboardController::class, 'redirect'])->name('dashboard');
+
+    // Alertes du portail : chacun ne voit que les siennes.
+    Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('notifications/lues', [NotificationController::class, 'read'])->name('notifications.read');
 
     foreach (Role::cases() as $role) {
         Route::get($role->value, [DashboardController::class, 'show'])

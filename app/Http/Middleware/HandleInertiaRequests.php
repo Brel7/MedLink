@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -49,7 +50,19 @@ class HandleInertiaRequests extends Middleware
                 'idleSeconds' => (int) config('session.lifetime') * 60,
                 'warningSeconds' => config('medlink.session.warning_seconds'),
             ],
+            // Cloche du personnel (PRA-07) : le compteur seulement, la liste est chargée à l'ouverture.
+            'notifications' => $this->sharedNotifications($request->user()),
         ];
+    }
+
+    /** @return array{nonLues: int}|null */
+    private function sharedNotifications(?User $user): ?array
+    {
+        $role = $user?->primaryRole();
+
+        return $user === null || $role === null || $role === Role::Patient
+            ? null
+            : ['nonLues' => $user->unreadNotifications()->count()];
     }
 
     /**

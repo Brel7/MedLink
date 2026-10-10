@@ -13,6 +13,8 @@ declare module '@inertiajs/core' {
             auth: Auth;
             sidebarOpen: boolean;
             session: { idleSeconds: number; warningSeconds: number } | null;
+            /** Compteur de la cloche, pour le personnel seulement. */
+            notifications: { nonLues: number } | null;
             [key: string]: unknown;
         };
     }
