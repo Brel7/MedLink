@@ -35,6 +35,7 @@ export type SemaineCreneaux = {
     filtres: FiltresCreneaux;
     options: OptionsCreneaux;
     jours: JourCreneaux[];
+    bornes: { min: string; max: string };
     precedent: string | null;
     suivant: string | null;
 };

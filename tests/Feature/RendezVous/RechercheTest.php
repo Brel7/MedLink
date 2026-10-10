@@ -69,6 +69,16 @@ it('lists the free slots of the week from the chosen date', function () {
             ->where('precedent', null));
 });
 
+it('gives the date picker the search window, so a past date cannot be chosen', function () {
+    $horizon = (int) config('medlink.agenda.horizon_weeks');
+
+    rechercher($this->compte)
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('bornes.min', '2026-10-12')
+            ->where('bornes.max', CarbonImmutable::parse('2026-10-12')->addWeeks($horizon)->toDateString()));
+});
+
 it('filters by specialty, clinic and practitioner', function (string $filtre, array $attendus) {
     $query = match ($filtre) {
         'spécialité' => ['specialite' => $this->cardiologue->specialite_id],

@@ -98,6 +98,8 @@ class RechercheCreneaux
                         ->values(),
                 ];
             }),
+            // Bornes du sélecteur de date : une date hors fenêtre est refusée par le serveur (422).
+            'bornes' => ['min' => $min->toDateString(), 'max' => $max->toDateString()],
             'precedent' => $jour->lessThanOrEqualTo($min) ? null : $jour->subDays(CreneauxRequest::JOURS)->max($min)->toDateString(),
             'suivant' => $jour->addDays(CreneauxRequest::JOURS)->greaterThan($max) ? null : $jour->addDays(CreneauxRequest::JOURS)->toDateString(),
         ];

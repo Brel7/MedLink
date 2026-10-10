@@ -34,7 +34,7 @@ export default function RechercheCreneaux({
     onChoisir,
     masquer = [],
 }: Props) {
-    const { filtres, options, jours, precedent, suivant } = semaine;
+    const { filtres, options, jours, bornes, precedent, suivant } = semaine;
     const praticiens = options.praticiens.filter(
         (p) =>
             (filtres.specialite === null ||
@@ -138,9 +138,20 @@ export default function RechercheCreneaux({
                         type="date"
                         className={selectClass}
                         value={filtres.date}
-                        onChange={(e) =>
-                            e.target.value && aller({ date: e.target.value })
-                        }
+                        min={bornes.min}
+                        max={bornes.max}
+                        onChange={(e) => {
+                            const date = e.target.value;
+
+                            // Saisie clavier hors fenêtre : ignorée plutôt qu'envoyée au serveur, qui la refuserait.
+                            if (
+                                date &&
+                                date >= bornes.min &&
+                                date <= bornes.max
+                            ) {
+                                aller({ date });
+                            }
+                        }}
                     />
                 </div>
             </div>
