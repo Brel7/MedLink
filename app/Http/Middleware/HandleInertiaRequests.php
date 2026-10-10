@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Enums\Role;
+use App\Models\Maintenance;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -52,7 +53,15 @@ class HandleInertiaRequests extends Middleware
             ],
             // Cloche du personnel (PRA-07) : le compteur seulement, la liste est chargée à l'ouverture.
             'notifications' => $this->sharedNotifications($request->user()),
+            // Bandeau de maintenance (SEC-09) : affiché à tous, page de connexion comprise.
+            'maintenance' => $this->sharedMaintenance(),
         ];
+    }
+
+    /** @return array{debut: string, fin: string, message: string}|null La prochaine maintenance annoncée, non annulée et non terminée. */
+    private function sharedMaintenance(): ?array
+    {
+        return Maintenance::annoncees()->orderBy('debut')->first()?->pourAffichage();
     }
 
     /** @return array{nonLues: int}|null */

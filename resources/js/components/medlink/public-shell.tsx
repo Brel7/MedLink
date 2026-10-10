@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
+import BandeauMaintenance from '@/components/medlink/bandeau-maintenance';
 import MedLinkLogo from '@/components/medlink/medlink-logo';
 import { Button } from '@/components/ui/button';
 import { dashboard, home, login, privacy } from '@/routes';
@@ -15,6 +16,8 @@ export default function PublicShell({ children }: { children: ReactNode }) {
             >
                 Aller au contenu
             </a>
+
+            <BandeauMaintenance />
 
             <header className="border-b border-border/70 bg-card/80 backdrop-blur">
                 <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">

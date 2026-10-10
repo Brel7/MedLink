@@ -8,6 +8,7 @@ import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
 import { index as documentsPatient } from '@/routes/patient/documents';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
+import { index as maintenanceDsi } from '@/routes/dsi/maintenance';
 import { index as rolesDsi } from '@/routes/dsi/roles';
 import {
     CalendarClock,
@@ -22,6 +23,7 @@ import {
     ShieldCheck,
     Stethoscope,
     Users,
+    Wrench,
 } from 'lucide-react';
 
 export type RoleName = 'patient' | 'praticien' | 'administratif' | 'dsi';
@@ -140,6 +142,13 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Connexions inhabituelles, consultations en rafale, échecs répétés.',
             icon: ShieldCheck,
+        },
+        {
+            title: 'Maintenance',
+            description:
+                'Annoncer une maintenance au moins 48 h à l’avance, ou l’annuler.',
+            icon: Wrench,
+            href: maintenanceDsi.url(),
         },
     ],
 };
