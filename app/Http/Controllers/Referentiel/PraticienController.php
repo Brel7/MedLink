@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Referentiel;
 
 use App\Enums\Role;
+use App\Events\DisponibilitesModifiees;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Referentiel\PraticienRequest;
 use App\Models\Clinique;
@@ -122,6 +123,8 @@ class PraticienController extends Controller
 
         if ($changes !== []) {
             audit()->record('referentiel.praticien.updated', $fiche, context: ['changes' => $changes]);
+            // PRA-03 : clinique retirée ou spécialité changée, ses rendez-vous sont revérifiés.
+            DisponibilitesModifiees::dispatch($fiche->id);
         }
 
         return $this->saved($user);

@@ -1,19 +1,23 @@
 import { Head, Link } from '@inertiajs/react';
 import Heading from '@/components/heading';
 import AgendaView from '@/components/medlink/agenda/agenda-view';
+import ConflitsBandeau from '@/components/medlink/rendez-vous/conflits-bandeau';
 import { Button } from '@/components/ui/button';
 import { todayInTunis } from '@/lib/dates';
 import { agenda as agendaRoute } from '@/routes/praticien';
 import { show as rendezVousShow } from '@/routes/praticien/rendez-vous';
 import { index as disponibilites } from '@/routes/praticien/disponibilites';
 import type { Agenda } from '@/types/agenda';
+import type { ConflitRendezVous } from '@/types/rendez-vous';
 
 export default function AgendaPage({
     fiche,
     agenda,
+    conflits,
 }: {
     fiche: boolean;
     agenda: Agenda | null;
+    conflits: ConflitRendezVous[];
 }) {
     return (
         <>
@@ -32,6 +36,8 @@ export default function AgendaPage({
                         </Button>
                     )}
                 </div>
+
+                <ConflitsBandeau conflits={conflits} />
 
                 {agenda === null ? (
                     <p

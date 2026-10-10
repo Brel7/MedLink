@@ -40,3 +40,11 @@ export type SemaineCreneaux = {
 };
 
 export type StatutRendezVous = 'confirme' | 'annule' | 'non_honore';
+
+/** Rendez-vous confirmé sorti des disponibilités du praticien (PRA-03), sans le motif. */
+export type ConflitRendezVous = {
+    id: number;
+    debut: string;
+    cliniqueNom: string;
+    patientNom: string;
+};

@@ -11,6 +11,7 @@ use App\Models\Absence;
 use App\Models\Disponibilite;
 use App\Models\Praticien;
 use App\Models\Trajet;
+use App\RendezVous\ConflictDetector;
 use Closure;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -25,7 +26,7 @@ use Inertia\Response;
 /** Semaine type du praticien connecté (PRA-03). */
 class DisponibiliteController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, ConflictDetector $detector): Response
     {
         $fiche = $request->user()?->praticien;
 
@@ -35,7 +36,8 @@ class DisponibiliteController extends Controller
             'cliniques' => [],
             'absences' => [],
             'dureeMinutes' => null,
-        ] : $this->props($fiche));
+            'conflits' => [],
+        ] : [...$this->props($fiche), 'conflits' => $detector->bandeau($fiche)]);
     }
 
     public function store(DisponibiliteRequest $request): RedirectResponse

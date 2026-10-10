@@ -16,10 +16,12 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import ConflitsBandeau from '@/components/medlink/rendez-vous/conflits-bandeau';
 import AbsenceController from '@/actions/App/Http/Controllers/Agenda/AbsenceController';
 import { formatMoment } from '@/lib/dates';
 import { JOURS } from '@/types/agenda';
 import type { AbsenceItem, CliniqueOption, Plage } from '@/types/agenda';
+import type { ConflitRendezVous } from '@/types/rendez-vous';
 
 type Props = {
     fiche: boolean;
@@ -27,6 +29,7 @@ type Props = {
     absences: AbsenceItem[];
     cliniques: CliniqueOption[];
     dureeMinutes: number | null;
+    conflits: ConflitRendezVous[];
 };
 
 const selectClass =
@@ -363,6 +366,7 @@ export default function Disponibilites({
     absences,
     cliniques,
     dureeMinutes,
+    conflits,
 }: Props) {
     return (
         <>
@@ -381,6 +385,8 @@ export default function Disponibilites({
                         <PlageDialog cliniques={cliniques} />
                     )}
                 </div>
+
+                <ConflitsBandeau conflits={conflits} />
 
                 {!fiche ? (
                     <p
