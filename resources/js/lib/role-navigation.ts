@@ -8,6 +8,7 @@ import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
 import { index as documentsPatient } from '@/routes/patient/documents';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
+import { index as journalDsi } from '@/routes/dsi/journal';
 import { index as rolesDsi } from '@/routes/dsi/roles';
 import {
     CalendarClock,
@@ -55,6 +56,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             title: 'Accès à mon dossier',
             description: 'Voir qui a consulté votre dossier, et quand.',
             icon: ScrollText,
+            href: journalDsi.url(),
         },
     ],
     praticien: [

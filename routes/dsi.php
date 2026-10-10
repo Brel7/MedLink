@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Dsi\JournalController;
 use App\Http\Controllers\Dsi\ReauthentificationController;
 use App\Http\Controllers\Dsi\RoleController;
 use Illuminate\Support\Facades\Route;
@@ -18,5 +19,10 @@ Route::middleware('role:dsi')->prefix('dsi')->name('dsi.')->where(['user' => '[0
             Route::post('{user}/retirer', [RoleController::class, 'revoke'])->name('revoke');
             Route::post('{user}/mfa', [RoleController::class, 'resetMfa'])->name('reset-mfa');
         });
+    });
+
+    // Journal d'audit (DSI-02) : lecture seule, aucune route d'écriture.
+    Route::middleware('permission:audit.view')->prefix('journal')->name('journal.')->group(function () {
+        Route::get('/', [JournalController::class, 'index'])->middleware('throttle:creneaux')->name('index');
     });
 });
