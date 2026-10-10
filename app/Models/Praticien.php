@@ -61,4 +61,16 @@ class Praticien extends Model
     {
         return $this->hasMany(RendezVous::class);
     }
+
+    /** @return HasMany<CompteRendu, $this> */
+    public function comptesRendus(): HasMany
+    {
+        return $this->hasMany(CompteRendu::class);
+    }
+
+    /** @return HasMany<Document, $this> */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(Document::class);
+    }
 }

@@ -24,6 +24,7 @@
         <env name="ARGON_MEMORY" value="1024"/>
         <env name="ARGON_TIME" value="1"/>
         <env name="MEDLINK_PASSWORD_UNCOMPROMISED_CHECK" value="false"/>
+        <env name="MEDLINK_FILES_KEY" value="base64:csaP8GzElaoPdsJm3Av+tZ5NZXa0QRnzTMp4Hvd9kLw="/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_DATABASE" value="testing"/>
