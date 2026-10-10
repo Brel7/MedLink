@@ -9,6 +9,8 @@ import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
 import { index as documentsPatient } from '@/routes/patient/documents';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
+import { index as alertesDsi } from '@/routes/dsi/alertes';
+import { index as journalDsi } from '@/routes/dsi/journal';
 import { index as etatSystemeDsi } from '@/routes/dsi/etat-systeme';
 import { index as maintenanceDsi } from '@/routes/dsi/maintenance';
 import { index as rolesDsi } from '@/routes/dsi/roles';
@@ -140,12 +142,14 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Consulter les accès aux dossiers et les événements de sécurité.',
             icon: ScrollText,
+            href: journalDsi.url(),
         },
         {
             title: 'Alertes',
             description:
                 'Connexions inhabituelles, consultations en rafale, échecs répétés.',
             icon: ShieldCheck,
+            href: alertesDsi.url(),
         },
         {
             title: 'Maintenance',

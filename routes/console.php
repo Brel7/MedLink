@@ -30,3 +30,6 @@ Schedule::call(fn () => Cache::put(ControlesSysteme::BATTEMENT, now()->getTimest
     ->everyMinute()
     ->name('planificateur-battement');
 Schedule::command('supervision:verifier')->everyFiveMinutes()->withoutOverlapping(10);
+
+// Alertes de sécurité (DSI-03) : analyse du journal d'audit toutes les 5 minutes.
+Schedule::command('alertes:analyser')->everyFiveMinutes()->withoutOverlapping(10);
