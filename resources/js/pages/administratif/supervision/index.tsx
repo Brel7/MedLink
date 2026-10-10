@@ -3,7 +3,7 @@ import Heading from '@/components/heading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { index } from '@/routes/administratif/supervision';
+import { exportMethod, index } from '@/routes/administratif/supervision';
 
 type Comptes = {
     pris: number;
@@ -370,6 +370,42 @@ export default function SupervisionIndex({
                     actuelles : un horaire modifié depuis fausse le taux de
                     remplissage.
                 </p>
+
+                {/* Téléchargement : navigation ordinaire (GET), pas une visite Inertia. */}
+                <form
+                    method="get"
+                    action={exportMethod.url()}
+                    className="flex flex-wrap items-end gap-4 rounded-lg border p-4"
+                >
+                    <input type="hidden" name="du" value={filtres.du} />
+                    <input type="hidden" name="au" value={filtres.au} />
+                    {filtres.clinique !== null && (
+                        <input
+                            type="hidden"
+                            name="clinique"
+                            value={filtres.clinique}
+                        />
+                    )}
+                    <div className="grid gap-2">
+                        <Label htmlFor="grain">Export CSV par</Label>
+                        <select
+                            id="grain"
+                            name="grain"
+                            defaultValue="semaine"
+                            className="h-9 rounded-md border bg-background px-3 text-sm"
+                        >
+                            <option value="semaine">Semaine</option>
+                            <option value="mois">Mois</option>
+                        </select>
+                    </div>
+                    <Button variant="outline">Exporter en CSV</Button>
+                    <p className="basis-full text-sm text-muted-foreground">
+                        Une ligne par clinique, spécialité et période, sans
+                        aucun total. Les lignes qui concernent moins de 5
+                        patients sont retirées ; le pied du fichier indique
+                        combien.
+                    </p>
+                </form>
 
                 <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     <Indicateur

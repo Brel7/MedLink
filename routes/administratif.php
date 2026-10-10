@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Administratif\CompteController;
 use App\Http\Controllers\Administratif\DossierPatientController;
+use App\Http\Controllers\Administratif\ExportStatistiquesController;
 use App\Http\Controllers\Administratif\RendezVousController;
 use App\Http\Controllers\Administratif\SupervisionController;
 use Illuminate\Support\Facades\Route;
@@ -56,4 +57,5 @@ Route::middleware(['role:administratif', 'permission:statistiques.view'])
     ->name('administratif.supervision.')
     ->group(function () {
         Route::get('/', [SupervisionController::class, 'index'])->middleware('throttle:creneaux')->name('index');
+        Route::get('export', ExportStatistiquesController::class)->middleware('throttle:exports')->name('export');
     });
