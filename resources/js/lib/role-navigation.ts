@@ -8,6 +8,7 @@ import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
 import { index as documentsPatient } from '@/routes/patient/documents';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
+import { index as alertesDsi } from '@/routes/dsi/alertes';
 import { index as journalDsi } from '@/routes/dsi/journal';
 import { index as rolesDsi } from '@/routes/dsi/roles';
 import {
@@ -142,6 +143,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Connexions inhabituelles, consultations en rafale, échecs répétés.',
             icon: ShieldCheck,
+            href: alertesDsi.url(),
         },
     ],
 };

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Dsi\AlerteController;
 use App\Http\Controllers\Dsi\JournalController;
 use App\Http\Controllers\Dsi\ReauthentificationController;
 use App\Http\Controllers\Dsi\RoleController;
@@ -24,5 +25,14 @@ Route::middleware('role:dsi')->prefix('dsi')->name('dsi.')->where(['user' => '[0
     // Journal d'audit (DSI-02) : lecture seule, aucune route d'écriture.
     Route::middleware('permission:audit.view')->prefix('journal')->name('journal.')->group(function () {
         Route::get('/', [JournalController::class, 'index'])->middleware('throttle:creneaux')->name('index');
+    });
+
+    // Alertes de sécurité (DSI-03) : le réglage d'une règle exige un code TOTP de moins de 5 minutes.
+    Route::middleware('permission:alertes.manage')->prefix('alertes')->name('alertes.')->where(['alerte' => '[0-9]{1,18}', 'regle' => '[0-9]{1,18}'])->group(function () {
+        Route::get('/', [AlerteController::class, 'index'])->middleware('throttle:creneaux')->name('index');
+        Route::middleware('throttle:administration')->group(function () {
+            Route::post('{alerte}/traiter', [AlerteController::class, 'resolve'])->name('resolve');
+            Route::patch('regles/{regle}', [AlerteController::class, 'updateRule'])->middleware('reauth.totp')->name('rules.update');
+        });
     });
 });
