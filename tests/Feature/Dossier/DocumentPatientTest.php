@@ -81,7 +81,9 @@ it('returns 404 for another patient\'s, an unpublished or a withdrawn document',
 
     $this->actingAs($this->compte)->get(route('patient.documents.download', $document))->assertNotFound();
 
-    expect(AuditLog::where('action', 'document.downloaded')->count())->toBe(0);
+    // Aucun téléchargement réussi ; la tentative est tracée comme refusée.
+    expect(AuditLog::where('action', 'document.downloaded')->where('result', 'success')->count())->toBe(0)
+        ->and(AuditLog::where('action', 'document.downloaded')->where('result', 'denied')->count())->toBe(1);
 })->with(['autre patient', 'non publié', 'retiré']);
 
 it('refuses patients\' routes to staff', function (Role $role) {

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Dossier\CoffreDocuments;
 use App\Dossier\DocumentAltere;
+use App\Dossier\StockageIndisponible;
 use App\Models\Document;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -14,8 +15,9 @@ use Illuminate\Console\Command;
 class RechiffrerDocuments extends Command
 {
     /**
-     * Les documents retirés sont traités aussi : ils restent dans le dossier. Un fichier altéré est
-     * signalé sans interrompre les suivants ; la commande échoue alors, pour que l'ancienne clé soit gardée.
+     * Les documents retirés sont traités aussi : ils restent dans le dossier. Un fichier altéré, ou qui
+     * ne peut pas être réécrit, est signalé sans interrompre les suivants ; la commande échoue alors, pour
+     * que l'ancienne clé soit gardée.
      */
     public function handle(CoffreDocuments $coffre): int
     {
@@ -26,7 +28,7 @@ class RechiffrerDocuments extends Command
             try {
                 $coffre->rechiffrer($document);
                 $rechiffres++;
-            } catch (DocumentAltere) {
+            } catch (DocumentAltere|StockageIndisponible) {
                 $erreurs[] = $document->id;
             }
         });
@@ -34,7 +36,7 @@ class RechiffrerDocuments extends Command
         $this->info("{$rechiffres} document(s) rechiffré(s).");
 
         if ($erreurs !== []) {
-            $this->error('Fichiers absents ou altérés, non rechiffrés (documents '.implode(', ', $erreurs).') : gardez l’ancienne clé dans MEDLINK_FILES_PREVIOUS_KEYS.');
+            $this->error('Fichiers absents, altérés ou impossibles à réécrire, non rechiffrés (documents '.implode(', ', $erreurs).') : gardez l’ancienne clé dans MEDLINK_FILES_PREVIOUS_KEYS.');
 
             return self::FAILURE;
         }

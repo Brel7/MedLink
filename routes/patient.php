@@ -14,7 +14,9 @@ Route::middleware(['role:patient', 'permission:rendez-vous.book-own'])->prefix('
 });
 
 // Mes résultats (PAT-08) : seulement les documents publiés et non retirés de son propre dossier.
-Route::middleware(['role:patient', 'permission:documents.view-own'])->prefix('patient')->name('patient.')->group(function () {
-    Route::get('documents', [DocumentController::class, 'index'])->name('documents.index');
-    Route::get('documents/{document}/telecharger', [DocumentController::class, 'download'])->middleware('throttle:telechargements')->name('documents.download');
-});
+Route::middleware(['role:patient', 'permission:documents.view-own'])->prefix('patient')->name('patient.')
+    ->where(['document' => '[0-9]{1,18}'])
+    ->group(function () {
+        Route::get('documents', [DocumentController::class, 'index'])->name('documents.index');
+        Route::get('documents/{document}/telecharger', [DocumentController::class, 'download'])->middleware('throttle:telechargements')->name('documents.download');
+    });

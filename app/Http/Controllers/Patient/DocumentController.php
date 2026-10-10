@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Patient;
 
+use App\Audit\AuditResult;
 use App\Dossier\CoffreDocuments;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\TelechargementDocument;
@@ -47,7 +48,17 @@ class DocumentController extends Controller
     public function download(Request $request, int $document, CoffreDocuments $coffre): HttpResponse
     {
         $patient = $request->user()->patient ?? abort(404);
-        $trouve = Document::query()->publies()->where('patient_id', $patient->id)->findOrFail($document);
+        $trouve = Document::query()->publies()->where('patient_id', $patient->id)->find($document);
+
+        // Document d'un autre dossier, non publié ou retiré : introuvable pour lui, mais la tentative est tracée (SEC-06).
+        if ($trouve === null) {
+            audit()->record('document.downloaded', null, AuditResult::Denied, [
+                'patient_id' => $patient->id,
+                'document_id' => $document,
+                'role' => 'patient',
+            ]);
+            abort(404);
+        }
 
         $reponse = TelechargementDocument::depuis($trouve, $coffre);
         audit()->record('document.downloaded', $trouve, context: [
