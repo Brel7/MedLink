@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Dossier\Antivirus;
+use App\Dossier\ClamAvAntivirus;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -18,7 +20,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Antivirus des documents (PRA-06) : clamd sur le réseau interne Docker.
+        $this->app->bind(Antivirus::class, fn () => new ClamAvAntivirus(
+            (string) config('medlink.dossier.clamav.hote'),
+            (int) config('medlink.dossier.clamav.port'),
+            (int) config('medlink.dossier.clamav.delai_secondes'),
+        ));
     }
 
     /**
@@ -34,7 +41,12 @@ class AppServiceProvider extends ServiceProvider
     protected function configureRateLimiters(): void
     {
         RateLimiter::for('rendez-vous', fn (Request $request) => Limit::perMinute(10)->by('rendez-vous|'.($request->user()->id ?? $request->ip())));
+        // Dossier médical : écritures de comptes-rendus, publication et retrait de documents.
+        RateLimiter::for('dossier', fn (Request $request) => Limit::perMinute(20)->by('dossier|'.($request->user()->id ?? $request->ip())));
         RateLimiter::for('creneaux', fn (Request $request) => Limit::perMinute(60)->by('creneaux|'.($request->user()->id ?? $request->ip())));
+        // Documents : chaque dépôt passe par l'antivirus ; les téléchargements déchiffrent des fichiers.
+        RateLimiter::for('documents', fn (Request $request) => Limit::perMinute(10)->by('documents|'.($request->user()->id ?? $request->ip())));
+        RateLimiter::for('telechargements', fn (Request $request) => Limit::perMinute(30)->by('telechargements|'.($request->user()->id ?? $request->ip())));
     }
 
     /**

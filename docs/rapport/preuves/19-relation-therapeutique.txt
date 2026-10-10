@@ -1,0 +1,38 @@
+Patiente Nadia Preuve (ML-900002, patient n° 8) ; Dr Haddad ne l'a jamais reçue
+
+
+### 1. Aucun rendez-vous avec la patiente
+
+  GET /praticien/patients/8 → HTTP 403  REFUS (403)
+
+### 2. Un rendez-vous réservé puis annulé : toujours aucune relation de soin
+
+  Rendez-vous n° 43 : annule
+  GET /praticien/patients/8 → HTTP 403  REFUS (403)
+  POST /praticien/patients/8/comptes-rendus → HTTP 403  REFUS (403)
+
+### 3. Un rendez-vous confirmé : le dossier s'ouvre
+
+  Rendez-vous confirmé le 2026-10-13T09:30:00+01:00
+  GET /praticien/patients/8 → HTTP 200  OK, ouverture journalisée
+
+### 4. Le standard (admin.sousse) : jamais d'accès au dossier médical
+
+  GET /praticien/patients/8 → HTTP 403  REFUS (403)
+
+### Journal d'audit
+
+  heure   |            email             |     action     | result  |               detail                
+----------+------------------------------+----------------+---------+-------------------------------------
+ 14:24:34 | admin.sousse@demo.medlink.tn | access.denied  | denied  | praticien/patients/8
+ 14:24:22 | dr.haddad@demo.medlink.tn    | dossier.viewed | success | 8
+ 14:24:20 | dr.haddad@demo.medlink.tn    | access.denied  | denied  | praticien/patients/8/comptes-rendus
+ 14:24:20 | dr.haddad@demo.medlink.tn    | access.denied  | denied  | praticien/patients/8
+ 14:24:12 | dr.haddad@demo.medlink.tn    | access.denied  | denied  | praticien/patients/8
+(5 rows)
+
+### Lecture
+
+Un praticien n'ouvre que le dossier d'un patient qu'il soigne : un rendez-vous confirmé ou passé (honoré ou non).
+Un rendez-vous annulé ne crée pas de relation de soin. Le standard et le DSI n'y ont jamais accès.
+Chaque refus (403) et chaque ouverture sont journalisés (PRA-04, SEC-06, A01).

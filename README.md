@@ -31,7 +31,7 @@ docker compose build app                                  # image PHP 8.4 + Node
 docker compose run --rm --no-deps app composer install
 docker compose run --rm --no-deps app npm install
 docker compose run --rm --no-deps app php artisan key:generate
-docker compose up -d                                      # app, queue, scheduler, pgsql, mailpit
+docker compose up -d                                      # app, queue, scheduler, pgsql, mailpit, clamav
 docker compose exec app php artisan migrate --seed
 docker compose exec app npm run build
 ```
@@ -43,6 +43,22 @@ docker compose exec app npm run build
 | PostgreSQL (depuis l'hôte) | `localhost:54320` (utilisateur `sail`, mot de passe `password`) |
 
 Le service `scheduler` exécute les tâches planifiées : la commande `rendez-vous:rappels` envoie toutes les 15 minutes les rappels des rendez-vous qui commencent dans les 24 h.
+
+Le service `clamav` analyse les documents médicaux avant leur stockage. Il n'expose aucun port : seule l'application le joint, sur le réseau interne de Docker. Il occupe environ 1 Go de mémoire, et son premier démarrage télécharge les signatures, ce qui prend quelques minutes ; tant qu'il n'est pas prêt, les dépôts de documents sont refusés (« L’analyse antivirus est indisponible »). Les tests du vrai service se lancent à part : `docker compose exec app php artisan test --group=clamav`.
+
+Les fichiers des documents sont chiffrés sur le disque (AES-256-GCM) avec une clé qui leur est propre, `MEDLINK_FILES_KEY`, distincte de `APP_KEY` : l'application refuse de démarrer le coffre sans elle, ou si elle est égale à `APP_KEY`. Pour la créer :
+
+```bash
+echo "MEDLINK_FILES_KEY=base64:$(openssl rand -base64 32)" >> .env
+```
+
+Rotation de cette clé :
+
+1. générer une nouvelle clé comme ci-dessus ;
+2. placer l'ancienne valeur dans `MEDLINK_FILES_PREVIOUS_KEYS` (plusieurs clés séparées par des virgules) et la nouvelle dans `MEDLINK_FILES_KEY` ;
+3. redémarrer `app` et `queue` (`docker compose restart app queue`) : les fichiers restent lisibles grâce à l'ancienne clé ;
+4. lancer `docker compose exec app php artisan documents:rechiffrer`, qui réécrit chaque fichier avec la nouvelle clé et vérifie son empreinte ;
+5. si la commande se termine sans erreur, retirer l'ancienne clé de `MEDLINK_FILES_PREVIOUS_KEYS` et redémarrer à nouveau. Si elle signale des documents altérés, garder l'ancienne clé et examiner ces fichiers.
 
 Rechargement à chaud pendant le développement : `docker compose up -d node` (serveur Vite sur le port 5173), puis `docker compose stop node` pour revenir aux assets compilés.
 
@@ -105,6 +121,28 @@ docker compose exec app php artisan queue:retry all                       # seul
 ```
 
 `RendezVousDemoSeeder` donne au patient de démonstration trois rendez-vous à venir, sur des créneaux libres à plus de 24 h, et un rendez-vous passé non honoré. Il ne fait rien si le dossier a déjà des rendez-vous, et une installation neuve (`migrate --seed`) l'exécute déjà.
+
+## Dossier médical
+
+- **Praticien** (`dr.benali@demo.medlink.tn`) : **Mes patients** (`/praticien/patients`) liste les patients avec qui il a au moins un rendez-vous confirmé ou passé ; un rendez-vous annulé ne compte pas. Le dossier montre les rendez-vous avec ce patient, les comptes-rendus et les documents ; chaque ouverture est journalisée. Un compte-rendu se rédige depuis le dossier ou depuis un rendez-vous ; le modifier ajoute une version, seul l'auteur le peut et voit l'historique.
+- **Documents** : « Déposer un document » (titre, type, fichier PDF, JPEG ou PNG de 10 Mo au plus). Le vrai format est lu dans le contenu, puis ClamAV analyse le fichier ; ensuite seulement il est chiffré et stocké. Le document reste invisible du patient jusqu'à **Publier** ; le patient reçoit alors un email neutre, sans titre. **Retirer** le masque au patient sans le supprimer.
+- **Patient** (`patient@demo.medlink.tn`) : **Mes résultats** (`/patient/documents`) liste les documents publiés et non retirés ; l'accueil indique ceux qu'il n'a pas encore téléchargés. Le fichier téléchargé porte un nom neutre (`medlink-document-{id}.pdf`).
+- **Personnel administratif et DSI** : aucun accès au dossier médical (403 journalisé).
+- **Tester l'antivirus** : un fichier EICAR brut renommé en `.pdf` est refusé dès le contrôle du format ; pour atteindre ClamAV, placer la chaîne EICAR dans un vrai PDF (voir `ClamAvIntegrationTest`).
+
+Mettre à jour une base de développement existante : créer `MEDLINK_FILES_KEY` (voir plus haut), puis
+
+```bash
+docker compose up -d clamav
+docker compose exec app php artisan migrate
+docker compose exec app php artisan db:seed --class=RoleSeeder        # permissions dossier.access-own, documents.view-own
+docker compose exec app php artisan permission:cache-reset
+docker compose exec app php artisan db:seed --class=DossierDemoSeeder # facultatif : compte-rendu et documents de démonstration
+docker compose exec app npm run build
+docker compose restart app queue
+```
+
+`DossierDemoSeeder` ne fait rien si le dossier du patient de démonstration a déjà un compte-rendu ou un document ; sans ClamAV joignable, il crée le compte-rendu mais aucun fichier.
 
 ## Qualité et sécurité
 

@@ -18,6 +18,8 @@ services:
                 condition: service_healthy
             mailpit:
                 condition: service_started
+            clamav:
+                condition: service_started
     queue:
         image: 'medlink/app:dev'
         user: '${UID:-1000}:${GID:-1000}'
@@ -93,10 +95,24 @@ services:
             interval: 5s
             retries: 10
             timeout: 5s
+    # Antivirus des documents médicaux (PRA-06) : clamd n'est joignable que sur le réseau interne,
+    # aucun port n'est publié. Premier démarrage : téléchargement des signatures (quelques minutes).
+    clamav:
+        image: 'clamav/clamav:1.4'
+        volumes:
+            - 'clamav-signatures:/var/lib/clamav'
+        healthcheck:
+            test: ['CMD', 'clamdcheck.sh']
+            interval: 30s
+            retries: 10
+            start_period: 300s
+            timeout: 10s
     mailpit:
         image: 'axllent/mailpit:latest'
         ports:
             - '127.0.0.1:${FORWARD_MAILPIT_DASHBOARD_PORT:-8025}:8025'
 volumes:
     medlink-pgsql:
+        driver: local
+    clamav-signatures:
         driver: local

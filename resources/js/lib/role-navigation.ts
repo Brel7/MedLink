@@ -3,6 +3,8 @@ import { index as referentielCliniques } from '@/routes/administratif/referentie
 import { show as agendasAdministratif } from '@/routes/administratif/agendas';
 import { index as rendezVousAdministratif } from '@/routes/administratif/rendez-vous';
 import { agenda as agendaPraticien } from '@/routes/praticien';
+import { index as patientsPraticien } from '@/routes/praticien/patients';
+import { index as documentsPatient } from '@/routes/patient/documents';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
 import {
     CalendarClock,
@@ -44,6 +46,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Consulter et télécharger les documents publiés par vos praticiens.',
             icon: FileText,
+            href: documentsPatient.url(),
         },
         {
             title: 'Accès à mon dossier',
@@ -64,11 +67,13 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Les dossiers des patients que vous avez reçus en consultation.',
             icon: Stethoscope,
+            href: patientsPraticien.url(),
         },
         {
             title: 'Comptes-rendus',
             description: 'Rédiger les comptes-rendus et publier les résultats.',
             icon: FolderHeart,
+            href: patientsPraticien.url(),
         },
     ],
     administratif: [

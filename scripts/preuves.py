@@ -115,6 +115,35 @@ class Browser:
         except urllib.error.HTTPError as e:
             return e.code, e.read().decode()
 
+    def upload(self, path: str, data: dict, champ: str, nom: str, contenu: bytes) -> tuple[int, str]:
+        """Envoi d'un formulaire avec fichier (multipart/form-data), comme le formulaire de dépôt."""
+        if not self.xsrf():
+            self.get("/login")
+        limite = "----medlink" + str(int(time.time() * 1000))
+        crlf = "\r\n"
+        corps = b""
+        for cle, valeur in data.items():
+            corps += f'--{limite}{crlf}Content-Disposition: form-data; name="{cle}"{crlf}{crlf}{valeur}{crlf}'.encode()
+        corps += (f'--{limite}{crlf}Content-Disposition: form-data; name="{champ}"; filename="{nom}"{crlf}'
+                  f"Content-Type: application/octet-stream{crlf}{crlf}").encode() + contenu + f"{crlf}--{limite}--{crlf}".encode()
+        req = urllib.request.Request(BASE + path, data=corps, headers={
+            "X-XSRF-TOKEN": self.xsrf(), "Content-Type": f"multipart/form-data; boundary={limite}"})
+        try:
+            with self.opener.open(req) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read().decode()
+
+    def download(self, path: str) -> dict:
+        """GET d'un fichier : statut, en-têtes et octets bruts."""
+        try:
+            with self.opener.open(BASE + path) as r:
+                corps = r.read()
+                return {"status": r.status, "entetes": dict(r.headers), "corps": corps, "taille": len(corps)}
+        except urllib.error.HTTPError as e:
+            corps = e.read()
+            return {"status": e.code, "entetes": dict(e.headers), "corps": corps, "taille": len(corps)}
+
     @staticmethod
     def page(body: str) -> dict:
         m = re.search(r'<script data-page="app" type="application/json">(.*?)</script>', body, re.S)
@@ -603,9 +632,9 @@ def creneau_libre(b: "Browser", praticien: str, heures_min: int = 26, rang: int 
     raise RuntimeError("Aucun créneau libre trouvé")
 
 
-def erreur(body: str) -> str:
+def erreur(body: str, cle: str = "debut") -> str:
     """Message de refus affiché à l'utilisateur après la redirection (erreur de validation)."""
-    return (Browser.page(body).get("props", {}).get("errors") or {}).get("debut", "")
+    return (Browser.page(body).get("props", {}).get("errors") or {}).get(cle, "")
 
 
 def supprimer_rdv(condition: str) -> None:
@@ -827,6 +856,261 @@ def proof_booking_rules() -> None:
     save("18-regles-reservation", "RG-02 · A04", "Règles de réservation imposées par le serveur, même aux requêtes forgées", lines)
 
 
+# --- Sous-projet 4 : dossier médical ----------------------------------------------------------
+
+def pdf_une_page(texte: str) -> bytes:
+    """PDF d'une page avec une ligne de texte, lisible par tout lecteur PDF (table xref comprise)."""
+    flux = f"BT /F1 18 Tf 72 720 Td ({texte}) Tj ET"
+    objets = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(flux)} >>\nstream\n{flux}\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    pdf, positions = "%PDF-1.4\n", []
+    for numero, objet in enumerate(objets, 1):
+        positions.append(len(pdf))
+        pdf += f"{numero} 0 obj\n{objet}\nendobj\n"
+    xref = len(pdf)
+    pdf += f"xref\n0 {len(objets) + 1}\n0000000000 65535 f \n" + "".join(f"{p:010d} 00000 n \n" for p in positions)
+    return (pdf + f"trailer\n<< /Size {len(objets) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").encode()
+
+
+PDF_DEMO = pdf_une_page("Bilan - donnees fictives")
+EICAR = rb"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+# Le vrai format est vérifié avant l'antivirus : pour atteindre ClamAV, EICAR doit voyager dans un vrai PDF.
+PDF_EICAR = (b"%PDF-1.4\n1 0 obj\n<< /Length " + str(len(EICAR)).encode() + b" >>\nstream\n"
+             + EICAR + b"\nendstream\nendobj\n%%EOF\n")
+
+
+def patient_id(dossier: str) -> str:
+    return sql_value(f"SELECT id FROM patients WHERE record_number = '{dossier}';")
+
+
+def fichiers_documents() -> list[str]:
+    """Fichiers présents dans le répertoire privé des documents (vu depuis le conteneur app)."""
+    sortie = run(["docker", "compose", "exec", "-T", "app", "sh", "-c", "ls -1 storage/app/private/documents 2>/dev/null"])
+    return [f for f in sortie.splitlines() if f.strip()]
+
+
+def deposer(b: "Browser", patient: str, titre: str, nom: str, contenu: bytes) -> tuple[int, str]:
+    return b.upload(f"/praticien/patients/{patient}/documents", {"titre": titre, "type": "resultat"}, "fichier", nom, contenu)
+
+
+def attendre_clamav(etat: str, delai: int = 400) -> bool:
+    for _ in range(delai // 5):
+        if run(["docker", "inspect", "-f", "{{.State.Health.Status}}", "medlink-clamav-1"]) == etat:
+            return True
+        time.sleep(5)
+    return False
+
+
+def proof_therapeutic_relation() -> None:
+    haddad_id = praticien_id("dr.haddad@demo.medlink.tn")
+    nadia_id = patient_id("ML-900002")
+    lines = [f"Patiente Nadia Preuve (ML-900002, patient n° {nadia_id}) ; Dr Haddad ne l'a jamais reçue", ""]
+    haddad = staff("dr.haddad@demo.medlink.tn")
+
+    section(lines, "1. Aucun rendez-vous avec la patiente")
+    status = haddad.visit(f"/praticien/patients/{nadia_id}")[0]
+    lines.append(f"  GET /praticien/patients/{nadia_id} → HTTP {status}  {'REFUS (403)' if status == 403 else ''}")
+
+    section(lines, "2. Un rendez-vous réservé puis annulé : toujours aucune relation de soin")
+    nadia = Browser()
+    nadia.login(PATIENTE_PREUVE, DEMO_PASSWORD)
+    c = creneau_libre(nadia, haddad_id)
+    nadia.post("/patient/rendez-vous", {"praticien_id": haddad_id, "clinique_id": c["cliniqueId"], "debut": c["debut"]})
+    rdv = sql_value(f"SELECT id FROM rendez_vous WHERE praticien_id = {haddad_id} AND debut = '{c['debut']}' AND statut = 'confirme';")
+    nadia.post(f"/patient/rendez-vous/{rdv}", {"_method": "DELETE"})
+    lines.append(f"  Rendez-vous n° {rdv} : {sql_value(f'SELECT statut FROM rendez_vous WHERE id = {rdv};')}")
+    status = haddad.visit(f"/praticien/patients/{nadia_id}")[0]
+    lines.append(f"  GET /praticien/patients/{nadia_id} → HTTP {status}  {'REFUS (403)' if status == 403 else ''}")
+    for methode, chemin, donnees in [("POST", f"/praticien/patients/{nadia_id}/comptes-rendus", {"contenu": "Essai d'écriture"})]:
+        status = haddad.post(chemin, donnees)[0]
+        lines.append(f"  {methode} {chemin} → HTTP {status}  {'REFUS (403)' if status == 403 else ''}")
+
+    section(lines, "3. Un rendez-vous confirmé : le dossier s'ouvre")
+    c2 = creneau_libre(nadia, haddad_id, rang=1)
+    nadia.post("/patient/rendez-vous", {"praticien_id": haddad_id, "clinique_id": c2["cliniqueId"], "debut": c2["debut"]})
+    status = haddad.visit(f"/praticien/patients/{nadia_id}")[0]
+    lines.append(f"  Rendez-vous confirmé le {c2['debut']}")
+    lines.append(f"  GET /praticien/patients/{nadia_id} → HTTP {status}  {'OK, ouverture journalisée' if status == 200 else ''}")
+
+    section(lines, "4. Le standard (admin.sousse) : jamais d'accès au dossier médical")
+    admin = staff("admin.sousse@demo.medlink.tn")
+    status = admin.visit(f"/praticien/patients/{nadia_id}")[0]
+    lines.append(f"  GET /praticien/patients/{nadia_id} → HTTP {status}  {'REFUS (403)' if status == 403 else ''}")
+
+    section(lines, "Journal d'audit")
+    lines.append(psql("SELECT to_char(a.created_at, 'HH24:MI:SS') AS heure, u.email, a.action, a.result, "
+                      "coalesce(a.context->>'path', a.context->>'patient_id') AS detail FROM audit_logs a JOIN users u ON u.id = a.user_id "
+                      "WHERE a.action IN ('access.denied', 'dossier.viewed') AND u.email IN ('dr.haddad@demo.medlink.tn', 'admin.sousse@demo.medlink.tn') "
+                      "ORDER BY a.id DESC LIMIT 5;"))
+    supprimer_rdv(f"id = {rdv} OR (praticien_id = {haddad_id} AND debut = '{c2['debut']}')")
+    section(lines, "Lecture")
+    lines += ["Un praticien n'ouvre que le dossier d'un patient qu'il soigne : un rendez-vous confirmé ou passé (honoré ou non).",
+              "Un rendez-vous annulé ne crée pas de relation de soin. Le standard et le DSI n'y ont jamais accès.",
+              "Chaque refus (403) et chaque ouverture sont journalisés (PRA-04, SEC-06, A01)."]
+    save("19-relation-therapeutique", "PRA-04 · SEC-06 · A01", "Dossier médical : seulement pour les praticiens qui soignent le patient", lines)
+
+
+def proof_report_versions() -> None:
+    sami = patient_id("ML-000100")
+    texte = "Toux sèche depuis dix jours, auscultation normale. Bilan sanguin prescrit."
+    benali = staff("dr.benali@demo.medlink.tn")
+    benali.post(f"/praticien/patients/{sami}/comptes-rendus", {"contenu": texte})
+    cr = sql_value(f"SELECT max(id) FROM comptes_rendus WHERE patient_id = {sami};")
+    benali.post(f"/praticien/comptes-rendus/{cr}/versions", {"contenu": texte + " Complément : bilan normal."})
+    lines = [f"Dr Ben Ali rédige le compte-rendu n° {cr} de Sami Kefi, puis le complète (version 2)", ""]
+
+    section(lines, "1. En base : contenu chiffré, deux versions conservées")
+    lines.append(psql(f"SELECT id, numero, left(contenu, 56) || '…' AS contenu_en_base, created_at::timestamp(0) "
+                      f"FROM compte_rendu_versions WHERE compte_rendu_id = {cr} ORDER BY numero;"))
+
+    section(lines, "2. Modifier une version directement en SQL")
+    lines.append(psql(f"UPDATE compte_rendu_versions SET contenu = 'falsifié' WHERE compte_rendu_id = {cr} AND numero = 1;"))
+
+    section(lines, "3. Supprimer une version directement en SQL")
+    lines.append(psql(f"DELETE FROM compte_rendu_versions WHERE compte_rendu_id = {cr} AND numero = 1;"))
+
+    section(lines, "4. Journal d'audit : identifiants seulement")
+    lines.append(psql(f"SELECT action, context FROM audit_logs WHERE subject_id = '{cr}' AND action LIKE 'compte_rendu.%' ORDER BY id;"))
+    section(lines, "Lecture")
+    lines += ["Le contenu est chiffré par l'application avant d'être écrit (AES-256, A02). Modifier un compte-rendu ajoute une version :",
+              "un déclencheur PostgreSQL refuse toute modification ou suppression d'une version, même par un accès direct à la base",
+              "(RG-10). Le journal ne contient jamais le texte médical (SEC-06)."]
+    save("20-comptes-rendus-versions", "PRA-05 · RG-10 · A02", "Comptes-rendus chiffrés et versions inaltérables", lines)
+
+
+def proof_antivirus() -> None:
+    sami = patient_id("ML-000100")
+    benali = staff("dr.benali@demo.medlink.tn")
+    avant = len(fichiers_documents())
+    lines = [f"Dr Ben Ali dépose des fichiers dans le dossier de Sami Kefi ; {avant} fichier(s) chiffré(s) sur disque au départ", ""]
+
+    def essai(libelle: str, nom: str, contenu: bytes) -> None:
+        status, body = deposer(benali, sami, "Essai de dépôt", nom, contenu)
+        message = erreur(body, "fichier") or "accepté"
+        lines.append(f"  {libelle:<44} → {'REFUS : ' + message if message != 'accepté' else 'accepté ✗'}")
+
+    section(lines, "1. Fichiers refusés (ClamAV en service)")
+    essai("analyse.pdf (vrai PDF contenant EICAR)", "analyse.pdf", PDF_EICAR)
+    essai("eicar.pdf (EICAR brut, renommé en .pdf)", "eicar.pdf", EICAR)
+    essai("ordonnance.pdf (exécutable Windows renommé)", "ordonnance.pdf", b"MZ\x90\x00\x03\x00\x00\x00programme")
+    essai("radio.png (texte renommé)", "radio.png", b"Ceci n'est pas une image")
+    essai("bilan.pdf vide", "bilan.pdf", b"")
+    essai("bilan.pdf de 11 Mo", "bilan.pdf", PDF_DEMO + b"0" * (11 * 1024 * 1024))
+
+    section(lines, "2. ClamAV arrêté (docker compose stop clamav)")
+    run(["docker", "compose", "stop", "clamav"])
+    essai("bilan.pdf, vrai PDF sain", "bilan.pdf", PDF_DEMO)
+    run(["docker", "compose", "start", "clamav"])
+    pret = attendre_clamav("healthy")
+    lines.append(f"  ClamAV redémarré : {'prêt' if pret else 'pas encore prêt'}")
+
+    section(lines, "3. Résultat")
+    apres = len(fichiers_documents())
+    lines.append(f"  Fichiers sur disque : {avant} avant, {apres} après → {'aucun fichier stocké ✓' if apres == avant else 'fichier stocké ✗'}")
+    lines.append(psql("SELECT action, result, context->>'motif_refus' AS motif, context->>'signature' AS signature FROM audit_logs "
+                      "WHERE action IN ('document.rejected', 'document.virus_detected') ORDER BY id DESC LIMIT 7;"))
+    section(lines, "Lecture")
+    lines += ["Ordre strict : taille, vrai format lu dans les premiers octets (l'extension est ignorée), analyse ClamAV,",
+              "puis seulement chiffrement et stockage. Si l'antivirus ne répond pas, le dépôt est refusé : aucun fichier non",
+              "analysé n'est stocké. Chaque refus est journalisé, sans le titre du document (PRA-06, A04, A08)."]
+    save("21-antivirus", "PRA-06 · A04 · A08", "Dépôt de documents : format vérifié et antivirus obligatoire", lines)
+
+
+def proof_encrypted_files() -> None:
+    sami = patient_id("ML-000100")
+    benali = staff("dr.benali@demo.medlink.tn")
+    deposer(benali, sami, "Bilan lipidique", "bilan.pdf", PDF_DEMO)
+    doc = sql_value(f"SELECT max(id) FROM documents WHERE patient_id = {sami};")
+    chemin = sql_value(f"SELECT chemin FROM documents WHERE id = {doc};")
+    lines = [f"Dr Ben Ali dépose « Bilan lipidique » (PDF) : document n° {doc}", ""]
+
+    section(lines, "1. En base : titre chiffré, nom de fichier aléatoire, empreinte SHA-256")
+    lines.append(psql(f"SELECT id, left(titre, 40) || '…' AS titre_en_base, chemin, format, taille, left(empreinte, 16) || '…' AS empreinte "
+                      f"FROM documents WHERE id = {doc};"))
+
+    section(lines, "2. Sur disque : fichier chiffré (AES-256-GCM, clé MEDLINK_FILES_KEY distincte de APP_KEY)")
+    lines.append(f"  $ head -c 120 storage/app/private/{chemin}")
+    lines.append("  " + run(["docker", "compose", "exec", "-T", "app", "sh", "-c", f"head -c 120 storage/app/private/{chemin}"]) + "…")
+    signature = run(["docker", "compose", "exec", "-T", "app", "sh", "-c", f"grep -c '%PDF' storage/app/private/{chemin} || true"])
+    lines.append(f"  Signature « %PDF » dans le fichier stocké : {'aucune ✓' if signature.strip() == '0' else 'présente ✗'}")
+    lines.append(f"  Texte « lipidique » lisible dans la colonne titre : "
+                 + ("aucune trace ✓" if sql_value(f"SELECT count(*) FROM documents WHERE id = {doc} AND titre LIKE '%lipidique%';") == "0" else "présent ✗"))
+
+    section(lines, "3. Téléchargement par le praticien : contenu d'origine, nom neutre")
+    reponse = benali.download(f"/praticien/documents/{doc}/telecharger")
+    lines.append(f"  HTTP {reponse['status']}, {reponse['taille']} octets, identique à l'original : {'oui ✓' if reponse['corps'] == PDF_DEMO else 'non ✗'}")
+    for entete in ("Content-Type", "Content-Disposition", "X-Content-Type-Options", "Cache-Control"):
+        lines.append(f"  {entete}: {reponse['entetes'].get(entete)}")
+
+    section(lines, "4. Fichier altéré sur disque (un octet modifié)")
+    run(["docker", "compose", "exec", "-T", "app", "sh", "-c",
+         f"cp storage/app/private/{chemin} /tmp/preuve.bin && printf 'X' | dd of=storage/app/private/{chemin} bs=1 seek=200 conv=notrunc 2>/dev/null"])
+    reponse = benali.download(f"/praticien/documents/{doc}/telecharger")
+    lines.append(f"  HTTP {reponse['status']} : {'REFUS, page d’erreur neutre' if reponse['status'] == 500 else ''}")
+    lines.append(f"  Trace technique dans la page : {'aucune ✓' if b'DocumentAltere' not in reponse['corps'] and b'Exception' not in reponse['corps'] else 'présente ✗'}")
+    run(["docker", "compose", "exec", "-T", "app", "sh", "-c", f"cp /tmp/preuve.bin storage/app/private/{chemin}"])
+    lines.append(psql(f"SELECT action, result, context FROM audit_logs WHERE subject_id = '{doc}' AND action LIKE 'document.%' ORDER BY id;"))
+    section(lines, "Lecture")
+    lines += ["Le fichier n'est jamais stocké en clair : une copie du disque ou d'une sauvegarde ne révèle rien sans la clé dédiée.",
+              "L'empreinte SHA-256 est vérifiée à chaque lecture : un fichier modifié n'est jamais servi, l'incident est journalisé.",
+              "Le nom du fichier téléchargé est neutre, le navigateur ne doit ni l'interpréter ni le garder en cache (SEC-02, A02, A08)."]
+    save("22-documents-chiffres", "SEC-02 · A02 · A08", "Documents chiffrés sur disque et intégrité vérifiée", lines)
+
+
+def proof_document_access() -> None:
+    sami_dossier = patient_id("ML-000100")
+    benali = staff("dr.benali@demo.medlink.tn")
+    deposer(benali, sami_dossier, "Compte rendu d'imagerie", "imagerie.pdf", PDF_DEMO)
+    publie = sql_value(f"SELECT max(id) FROM documents WHERE patient_id = {sami_dossier};")
+    benali.post(f"/praticien/documents/{publie}/publier", {})
+    deposer(benali, sami_dossier, "Résultat en attente de relecture", "attente.pdf", PDF_DEMO)
+    brouillon = sql_value(f"SELECT max(id) FROM documents WHERE patient_id = {sami_dossier};")
+    chemin = sql_value(f"SELECT chemin FROM documents WHERE id = {publie};")
+    lines = [f"Document n° {publie} publié à Sami Kefi ; document n° {brouillon} déposé, pas encore publié", ""]
+
+    section(lines, "1. Sami Kefi (patient concerné)")
+    sami = Browser()
+    sami.login("patient@demo.medlink.tn", DEMO_STAFF_PASSWORD)
+    status, body, _ = sami.visit("/patient/documents")
+    ids = [d["id"] for d in Browser.page(body).get("props", {}).get("documents", [])]
+    lines.append(f"  GET /patient/documents → HTTP {status}, documents listés : {ids}  (n° {brouillon} absent : non publié)")
+    lines.append(f"  GET /patient/documents/{publie}/telecharger   → HTTP {sami.download(f'/patient/documents/{publie}/telecharger')['status']}")
+    status = sami.download(f"/patient/documents/{brouillon}/telecharger")["status"]
+    lines.append(f"  GET /patient/documents/{brouillon}/telecharger   → HTTP {status}  {'REFUS (404 : non publié)' if status == 404 else ''}")
+
+    section(lines, "2. Nadia Preuve (une autre patiente)")
+    nadia = Browser()
+    nadia.login(PATIENTE_PREUVE, DEMO_PASSWORD)
+    status = nadia.download(f"/patient/documents/{publie}/telecharger")["status"]
+    lines.append(f"  GET /patient/documents/{publie}/telecharger   → HTTP {status}  {'REFUS (404 : son existence n’est pas révélée)' if status == 404 else ''}")
+    status = nadia.download(f"/praticien/documents/{publie}/telecharger")["status"]
+    lines.append(f"  GET /praticien/documents/{publie}/telecharger → HTTP {status}  {'REFUS (403 : espace praticien)' if status == 403 else ''}")
+
+    section(lines, "3. Accès direct au stockage, sans passer par l'application")
+    uuid = chemin.split("/")[-1]
+    for adresse in (f"/storage/{chemin}", f"/storage/app/private/{chemin}", f"/{chemin}",
+                    f"/patient/../storage/app/private/documents/{uuid}"):
+        code = run(["curl", "-s", "--path-as-is", "-o", "/dev/null", "-w", "%{http_code}", BASE + adresse])
+        lines.append(f"  GET {adresse:<62} → HTTP {code}  {'REFUS' if code == '404' else '✗'}")
+
+    section(lines, "Journal d'audit des téléchargements")
+    lines.append(psql(f"SELECT u.email, a.action, a.context->>'role' AS role FROM audit_logs a JOIN users u ON u.id = a.user_id "
+                      f"WHERE a.action = 'document.downloaded' AND a.subject_id = '{publie}' ORDER BY a.id;"))
+    benali.post(f"/praticien/documents/{publie}/retirer", {})
+    status = sami.download(f"/patient/documents/{publie}/telecharger")["status"]
+    lines.append(f"  Après retrait par Dr Ben Ali, Sami Kefi → HTTP {status}  {'(404 : retiré)' if status == 404 else ''}")
+    section(lines, "Lecture")
+    lines += ["Le patient ne voit que les documents publiés pour lui et non retirés ; les autres sont introuvables (404),",
+              "y compris pour une autre patiente. Les fichiers ne sont servis par aucune route publique : seule l'application",
+              "les lit, après contrôle des droits, et journalise chaque téléchargement (PAT-08, RG-06, RG-07, A01)."]
+    save("23-acces-documents", "PAT-08 · RG-06 · A01", "Documents : seul le patient concerné, une fois publiés", lines)
+
+
 def proof_quality() -> None:
     lines = ["$ composer test   (Pint + PHPStan niveau 7 + Pest)", ""]
     out = run(["docker", "compose", "exec", "-T", "app", "composer", "test"])
@@ -847,9 +1131,11 @@ if __name__ == "__main__":
     print("Préparation des données de démonstration…")
     prepare()
     print("Génération des preuves :")
-    # « python3 scripts/preuves.py 15 17 » : seulement les preuves du sous-projet 3 demandées.
+    # « python3 scripts/preuves.py 19 21 » : seulement les preuves demandées (sous-projets 3 et 4).
     rendez_vous = {"15": proof_concurrent_booking, "16": proof_appointment_idor,
-                   "17": proof_reason_encrypted, "18": proof_booking_rules}
+                   "17": proof_reason_encrypted, "18": proof_booking_rules,
+                   "19": proof_therapeutic_relation, "20": proof_report_versions, "21": proof_antivirus,
+                   "22": proof_encrypted_files, "23": proof_document_access}
     if sys.argv[1:]:
         for numero in sys.argv[1:]:
             rendez_vous[numero]()

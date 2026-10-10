@@ -1,0 +1,34 @@
+Document n° 6 publié à Sami Kefi ; document n° 7 déposé, pas encore publié
+
+
+### 1. Sami Kefi (patient concerné)
+
+  GET /patient/documents → HTTP 200, documents listés : [6, 1]  (n° 7 absent : non publié)
+  GET /patient/documents/6/telecharger   → HTTP 200
+  GET /patient/documents/7/telecharger   → HTTP 404  REFUS (404 : non publié)
+
+### 2. Nadia Preuve (une autre patiente)
+
+  GET /patient/documents/6/telecharger   → HTTP 404  REFUS (404 : son existence n’est pas révélée)
+  GET /praticien/documents/6/telecharger → HTTP 403  REFUS (403 : espace praticien)
+
+### 3. Accès direct au stockage, sans passer par l'application
+
+  GET /storage/documents/59eda68f-b157-4c50-89a1-5c708df1be2f.bin    → HTTP 404  REFUS
+  GET /storage/app/private/documents/59eda68f-b157-4c50-89a1-5c708df1be2f.bin → HTTP 404  REFUS
+  GET /documents/59eda68f-b157-4c50-89a1-5c708df1be2f.bin            → HTTP 404  REFUS
+  GET /patient/../storage/app/private/documents/59eda68f-b157-4c50-89a1-5c708df1be2f.bin → HTTP 404  REFUS
+
+### Journal d'audit des téléchargements
+
+          email          |       action        |  role   
+-------------------------+---------------------+---------
+ patient@demo.medlink.tn | document.downloaded | patient
+(1 row)
+  Après retrait par Dr Ben Ali, Sami Kefi → HTTP 404  (404 : retiré)
+
+### Lecture
+
+Le patient ne voit que les documents publiés pour lui et non retirés ; les autres sont introuvables (404),
+y compris pour une autre patiente. Les fichiers ne sont servis par aucune route publique : seule l'application
+les lit, après contrôle des droits, et journalise chaque téléchargement (PAT-08, RG-06, RG-07, A01).

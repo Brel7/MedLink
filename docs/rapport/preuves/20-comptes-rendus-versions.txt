@@ -1,0 +1,38 @@
+Dr Ben Ali rédige le compte-rendu n° 2 de Sami Kefi, puis le complète (version 2)
+
+
+### 1. En base : contenu chiffré, deux versions conservées
+
+ id | numero |                      contenu_en_base                      |     created_at      
+----+--------+-----------------------------------------------------------+---------------------
+  3 |      1 | eyJpdiI6ImI1ZlcrTW54MlpIZTBodlY4dCtJbHc9PSIsInZhbHVlIjoi… | 2026-10-10 14:25:04
+  4 |      2 | eyJpdiI6IkNZMWlnMTAweFBJcnZ5bEFvamxKTlE9PSIsInZhbHVlIjoi… | 2026-10-10 14:25:06
+(2 rows)
+
+### 2. Modifier une version directement en SQL
+
+ERROR:  compte_rendu_versions is append-only
+CONTEXT:  PL/pgSQL function compte_rendu_versions_append_only() line 3 at RAISE
+
+### 3. Supprimer une version directement en SQL
+
+ERROR:  compte_rendu_versions is append-only
+CONTEXT:  PL/pgSQL function compte_rendu_versions_append_only() line 3 at RAISE
+
+### 4. Journal d'audit : identifiants seulement
+
+            action            |                                 context                                 
+------------------------------+-------------------------------------------------------------------------
+ compte_rendu.created         | {"numero": 1, "patient_id": 6, "praticien_id": 1, "compte_rendu_id": 2}
+ compte_rendu.viewed          | {"numero": 1, "patient_id": 6, "praticien_id": 1, "compte_rendu_id": 2}
+ compte_rendu.versions_viewed | {"numero": 1, "patient_id": 6, "praticien_id": 1, "compte_rendu_id": 2}
+ compte_rendu.versioned       | {"numero": 2, "patient_id": 6, "praticien_id": 1, "compte_rendu_id": 2}
+ compte_rendu.viewed          | {"numero": 2, "patient_id": 6, "praticien_id": 1, "compte_rendu_id": 2}
+ compte_rendu.versions_viewed | {"numero": 2, "patient_id": 6, "praticien_id": 1, "compte_rendu_id": 2}
+(6 rows)
+
+### Lecture
+
+Le contenu est chiffré par l'application avant d'être écrit (AES-256, A02). Modifier un compte-rendu ajoute une version :
+un déclencheur PostgreSQL refuse toute modification ou suppression d'une version, même par un accès direct à la base
+(RG-10). Le journal ne contient jamais le texte médical (SEC-06).

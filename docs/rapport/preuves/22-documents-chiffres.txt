@@ -1,0 +1,41 @@
+Dr Ben Ali dépose « Bilan lipidique » (PDF) : document n° 5
+
+
+### 1. En base : titre chiffré, nom de fichier aléatoire, empreinte SHA-256
+
+ id |               titre_en_base               |                       chemin                       | format | taille |     empreinte     
+----+-------------------------------------------+----------------------------------------------------+--------+--------+-------------------
+  5 | eyJpdiI6IlZXa2N1YS8rQnJHQTRGd1NsYzB6Q1E9… | documents/10aa273b-e8e3-4197-aefe-2a8dcf3ff26e.bin | pdf    |    142 | 554f5147984d75fe…
+(1 row)
+
+### 2. Sur disque : fichier chiffré (AES-256-GCM, clé MEDLINK_FILES_KEY distincte de APP_KEY)
+
+  $ head -c 120 storage/app/private/documents/10aa273b-e8e3-4197-aefe-2a8dcf3ff26e.bin
+  eyJpdiI6IktEMktFb2czQ1F1Yy9ockkiLCJ2YWx1ZSI6ImRVU0R0ZW45Qi9WSkl3ZVlibVFjbmhKR2Z5amlpNnpnRStJNHd1N1ROcWkyNXdWZHpOUUl2SENH…
+  Signature « %PDF » dans le fichier stocké : aucune ✓
+  Texte « lipidique » lisible dans la colonne titre : aucune trace ✓
+
+### 3. Téléchargement par le praticien : contenu d'origine, nom neutre
+
+  HTTP 200, 142 octets, identique à l'original : oui ✓
+  Content-Type: application/pdf
+  Content-Disposition: attachment; filename="medlink-document-5.pdf"
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-store, private
+
+### 4. Fichier altéré sur disque (un octet modifié)
+
+  HTTP 500 : REFUS, page d’erreur neutre
+  Trace technique dans la page : aucune ✓
+          action           | result  |                                         context                                          
+---------------------------+---------+------------------------------------------------------------------------------------------
+ document.uploaded         | success | {"type": "resultat", "format": "pdf", "taille": 142, "patient_id": 6, "praticien_id": 1}
+ document.downloaded       | success | {"role": "praticien", "patient_id": 6, "document_id": 5, "praticien_id": 1}
+ document.integrity_failed | failed  | {"patient_id": 6, "document_id": 5}
+(3 rows)
+
+### Lecture
+
+Le fichier n'est jamais stocké en clair : une copie du disque ou d'une sauvegarde ne révèle rien sans la clé dédiée.
+L'empreinte SHA-256 est vérifiée à chaque lecture : un fichier modifié n'est jamais servi, l'incident est journalisé.
+Le nom du fichier téléchargé est neutre, le navigateur ne doit ni l'interpréter ni le garder en cache (SEC-02, A02, A08).

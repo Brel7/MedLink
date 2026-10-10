@@ -12,9 +12,9 @@ class RoleSeeder extends Seeder
 {
     /** Permissions par rôle (moindre privilège) : seules les écritures du référentiel et des disponibilités sont ouvertes. */
     public const PERMISSIONS = [
-        'patient' => ['rendez-vous.book-own'],
+        'patient' => ['rendez-vous.book-own', 'documents.view-own'],
         'administratif' => ['referentiel.manage', 'agenda.view-any', 'rendez-vous.manage-any'],
-        'praticien' => ['disponibilites.manage-own', 'agenda.view-own', 'rendez-vous.manage-own'],
+        'praticien' => ['disponibilites.manage-own', 'agenda.view-own', 'rendez-vous.manage-own', 'dossier.access-own'],
     ];
 
     public function run(): void

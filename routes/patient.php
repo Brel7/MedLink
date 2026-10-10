@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Patient\CreneauController;
+use App\Http\Controllers\Patient\DocumentController;
 use App\Http\Controllers\Patient\RendezVousController;
 use Illuminate\Support\Facades\Route;
 
@@ -11,3 +12,11 @@ Route::middleware(['role:patient', 'permission:rendez-vous.book-own'])->prefix('
     Route::post('rendez-vous', [RendezVousController::class, 'store'])->middleware('throttle:rendez-vous')->name('rendez-vous.store');
     Route::delete('rendez-vous/{rendezVous}', [RendezVousController::class, 'destroy'])->middleware('throttle:rendez-vous')->name('rendez-vous.destroy');
 });
+
+// Mes résultats (PAT-08) : seulement les documents publiés et non retirés de son propre dossier.
+Route::middleware(['role:patient', 'permission:documents.view-own'])->prefix('patient')->name('patient.')
+    ->where(['document' => '[0-9]{1,18}'])
+    ->group(function () {
+        Route::get('documents', [DocumentController::class, 'index'])->name('documents.index');
+        Route::get('documents/{document}/telecharger', [DocumentController::class, 'download'])->middleware('throttle:telechargements')->name('documents.download');
+    });

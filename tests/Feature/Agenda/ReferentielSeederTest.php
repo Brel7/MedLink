@@ -98,3 +98,21 @@ it('grants appointment permissions by role', function () {
         ->and($admin->can('rendez-vous.manage-any'))->toBeTrue()
         ->and($admin->can('rendez-vous.manage-own'))->toBeFalse();
 });
+
+it('grants medical record permissions to practitioners and patients only', function () {
+    $this->seed(DatabaseSeeder::class);
+
+    $patient = userWithRole(Role::Patient);
+    $praticien = userWithRole(Role::Praticien);
+    $admin = userWithRole(Role::Administratif);
+    $dsi = userWithRole(Role::Dsi);
+
+    expect($praticien->can('dossier.access-own'))->toBeTrue()
+        ->and($patient->can('documents.view-own'))->toBeTrue()
+        ->and($patient->can('dossier.access-own'))->toBeFalse()
+        ->and($praticien->can('documents.view-own'))->toBeFalse()
+        ->and($admin->can('dossier.access-own'))->toBeFalse()
+        ->and($admin->can('documents.view-own'))->toBeFalse()
+        ->and($dsi->can('dossier.access-own'))->toBeFalse()
+        ->and($dsi->can('documents.view-own'))->toBeFalse();
+});
