@@ -8,6 +8,7 @@ import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
 import { index as documentsPatient } from '@/routes/patient/documents';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
+import { index as rolesDsi } from '@/routes/dsi/roles';
 import {
     CalendarClock,
     CalendarDays,
@@ -126,6 +127,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Attribuer les rôles et réinitialiser le second facteur.',
             icon: KeyRound,
+            href: rolesDsi.url(),
         },
         {
             title: 'Journal d’audit',
