@@ -58,6 +58,9 @@ class CompteController extends Controller
                 'motDePasseTemporaire' => $this->comptes->refusMotDePasse($user) === null,
             ]);
 
+        // Cible du lien « Retour aux comptes » : la page du mot de passe, chiffrée dans l'historique, n'y est plus lisible.
+        Inertia::clearHistory();
+
         return Inertia::render('administratif/comptes/index', [
             'comptes' => $comptes,
             'filtres' => ['recherche' => $recherche, 'role' => $role, 'statut' => $statut],
@@ -110,10 +113,13 @@ class CompteController extends Controller
 
     /**
      * Le mot de passe en clair n'existe que dans cette réponse (spec SP5 R5) : ni session, ni flash,
-     * ni cache du navigateur. Recharger la page ramène à la liste, sans lui.
+     * ni cache du navigateur. Recharger la page ramène à la liste, sans lui. Le client Inertia garde la page
+     * dans l'historique et la réafficherait sur « Précédent » : elle y est chiffrée, et la clé est effacée
+     * à l'affichage suivant de la liste ou à la déconnexion.
      */
     private function afficherMotDePasse(Request $request, User $user, string $motDePasse): HttpResponse
     {
+        Inertia::encryptHistory();
         $reponse = Inertia::render('administratif/comptes/mot-de-passe', [
             'compte' => ['nom' => $user->name, 'email' => $user->email],
             'motDePasse' => $motDePasse,

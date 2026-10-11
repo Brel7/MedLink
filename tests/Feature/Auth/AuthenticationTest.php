@@ -74,4 +74,14 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
     }
+
+    /** Poste partagé : après la déconnexion, « Précédent » ne doit pas réafficher une page chiffrée (code, mot de passe). */
+    public function test_logout_clears_the_browser_history()
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post(route('logout'))->assertRedirect(route('home'));
+
+        $this->assertSame(true, $this->get(route('home'))->inertiaPage()['clearHistory'] ?? null);
+    }
 }

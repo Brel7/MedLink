@@ -86,6 +86,19 @@ it('issues an activation code shown once, cancelling the previous one', function
         ->assertInertia(fn (Assert $page) => $page->missing('code'));
 });
 
+// Spec SP5 R6 : la page du code est chiffrée dans l'historique du navigateur ; la liste (lien « Retour aux dossiers »)
+// et la fiche (où ramène le rechargement de la page du code) effacent la clé, si bien que « Précédent » redemande au serveur.
+it('keeps the activation code out of the browser history', function () {
+    $patient = Patient::factory()->create();
+
+    expect($this->actingAs($this->admin)->post(route('administratif.dossiers.issue-code', $patient))->inertiaPage())
+        ->toHaveKey('encryptHistory', true)
+        ->and($this->actingAs($this->admin)->get(route('administratif.dossiers.index'))->inertiaPage())
+        ->toHaveKey('clearHistory', true)
+        ->and($this->actingAs($this->admin)->get(route('administratif.dossiers.show', $patient))->inertiaPage())
+        ->toHaveKey('clearHistory', true);
+});
+
 it('refuses a code when identity was never checked', function () {
     $patient = Patient::factory()->nonControle()->create();
 

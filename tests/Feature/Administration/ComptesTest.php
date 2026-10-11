@@ -229,6 +229,19 @@ it('keeps the temporary password page out of the browser cache', function () {
         ->assertHeader('Cache-Control', 'no-store, private');
 });
 
+// Spec SP5 R5 : le client Inertia réaffiche une page depuis l'historique sans la redemander. La page du mot de passe
+// y est chiffrée, et la liste (cible du lien « Retour aux comptes ») efface la clé : « Précédent » redemande au serveur.
+it('keeps the temporary password out of the browser history', function () {
+    $cible = userWithRole(Role::Praticien);
+
+    expect($this->actingAs($this->admin)->post(route('administratif.comptes.store'), ['name' => 'Rim', 'email' => 'rim@clinique.tn'])->inertiaPage())
+        ->toHaveKey('encryptHistory', true)
+        ->and($this->actingAs($this->admin)->post(route('administratif.comptes.temporary-password', $cible))->inertiaPage())
+        ->toHaveKey('encryptHistory', true)
+        ->and($this->actingAs($this->admin)->get(route('administratif.comptes.index'))->inertiaPage())
+        ->toHaveKey('clearHistory', true);
+});
+
 // Démonstration du lot A : recharger la page du mot de passe temporaire ne doit ni échouer ni le réafficher.
 it('sends a reload of the temporary password page back to the list', function () {
     $cible = userWithRole(Role::Praticien);

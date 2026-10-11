@@ -32,6 +32,9 @@ class DossierPatientController extends Controller
             }
         }
 
+        // Cible du lien « Retour aux dossiers » de la page du code : celle-ci, chiffrée dans l'historique, n'y est plus lisible.
+        Inertia::clearHistory();
+
         return Inertia::render('administratif/dossiers/index', [
             'numero' => $numero,
             'introuvable' => $numero !== '',
@@ -68,6 +71,9 @@ class DossierPatientController extends Controller
     {
         audit()->record('patient.viewed', $patient, context: ['patient_id' => $patient->id, 'record_number' => $patient->record_number]);
 
+        // Fiche affichée après la page du code (rechargement, nouvelle visite) : la clé de l'historique chiffré est effacée.
+        Inertia::clearHistory();
+
         return Inertia::render('administratif/dossiers/show', $this->fiche($patient));
     }
 
@@ -92,6 +98,8 @@ class DossierPatientController extends Controller
 
     /**
      * Le code en clair n'existe que dans cette réponse (RG-09) : ni session, ni cache du navigateur.
+     * Le client Inertia garde la page dans l'historique et la réafficherait sur « Précédent » : elle y est
+     * chiffrée, et la clé est effacée à l'affichage suivant de la liste, de la fiche ou à la déconnexion.
      */
     public function issueCode(Request $request, Patient $patient, ActivationCodeIssuer $issuer): HttpResponse
     {
@@ -104,6 +112,7 @@ class DossierPatientController extends Controller
 
         $code = $issuer->issue($patient);
 
+        Inertia::encryptHistory();
         $reponse = Inertia::render('administratif/dossiers/show', [...$this->fiche($patient), 'code' => $code])->toResponse($request);
         $reponse->headers->set('Cache-Control', 'no-store, private');
 
