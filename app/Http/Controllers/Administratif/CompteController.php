@@ -55,6 +55,7 @@ class CompteController extends Controller
                 'verrouille' => $user->isLocked(),
                 'derniereConnexion' => $user->last_login_at?->toIso8601String(),
                 'estSoi' => $user->is($moi),
+                'motDePasseTemporaire' => $this->comptes->refusMotDePasse($user) === null,
             ]);
 
         return Inertia::render('administratif/comptes/index', [

@@ -17,6 +17,8 @@ type Compte = {
     verrouille: boolean;
     derniereConnexion: string | null;
     estSoi: boolean;
+    /** Faux pour un patient ou un membre du personnel sans second facteur : réinitialisation par email. */
+    motDePasseTemporaire: boolean;
 };
 
 type Props = {
@@ -130,14 +132,16 @@ export default function ComptesIndex({ comptes, filtres, roles }: Props) {
                                 )}
                                 {!compte.estSoi && (
                                     <div className="flex flex-wrap gap-2">
-                                        <ActionConfirmee
-                                            libelle="Nouveau mot de passe"
-                                            titre={`Nouveau mot de passe temporaire pour ${compte.nom} ?`}
-                                            description="L’ancien mot de passe cesse de fonctionner, le compte est déverrouillé et toutes ses sessions sont fermées."
-                                            formulaire={CompteController.temporaryPassword.form(
-                                                compte.id,
-                                            )}
-                                        />
+                                        {compte.motDePasseTemporaire && (
+                                            <ActionConfirmee
+                                                libelle="Nouveau mot de passe"
+                                                titre={`Nouveau mot de passe temporaire pour ${compte.nom} ?`}
+                                                description="L’ancien mot de passe cesse de fonctionner, le compte est déverrouillé et toutes ses sessions sont fermées."
+                                                formulaire={CompteController.temporaryPassword.form(
+                                                    compte.id,
+                                                )}
+                                            />
+                                        )}
                                         {compte.actif ? (
                                             <ActionConfirmee
                                                 libelle="Désactiver"

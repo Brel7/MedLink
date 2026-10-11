@@ -148,6 +148,62 @@ it('issues a new temporary password that unlocks the account and kills its sessi
         ->and(AuditLog::where('action', 'account.temporary_password_issued')->sole()->context)->not->toHaveKey('password');
 });
 
+// Spec SP5 R2 : l'administratif ne doit pas pouvoir prendre un compte qui donne accès au contenu médical.
+it('refuses a temporary password that would let the staff take over an account', function (string $cas) {
+    [$cible, $message, $motif] = match ($cas) {
+        'patient' => [
+            userWithRole(Role::Patient, ['two_factor_confirmed_at' => now()]),
+            'Un patient réinitialise son mot de passe par email ou reçoit un nouveau code d’activation à l’accueil.',
+            'patient',
+        ],
+        'personnel sans second facteur' => [
+            userWithRole(Role::Praticien, ['two_factor_confirmed_at' => null]),
+            'Le second facteur de ce compte n’est pas enrôlé : le titulaire réinitialise son mot de passe par email.',
+            'second_facteur_absent',
+        ],
+    };
+    $cible->forceFill(['failed_login_attempts' => 5, 'locked_until' => now()->addMinutes(10)])->save();
+    ouvrirSessionDe($cible);
+    $empreinte = $cible->password;
+
+    $this->actingAs($this->admin)->from(route('administratif.comptes.index'))
+        ->post(route('administratif.comptes.temporary-password', $cible))
+        ->assertRedirect(route('administratif.comptes.index'))
+        ->assertSessionHasErrors(['compte' => $message]);
+    $cible->refresh();
+    $trace = AuditLog::where('action', 'account.temporary_password_issued')->sole();
+
+    expect($cible->password)->toBe($empreinte)
+        ->and($cible->must_change_password)->toBeFalse()
+        ->and($cible->failed_login_attempts)->toBe(5)
+        ->and($cible->locked_until)->not->toBeNull()
+        ->and(sessionsOuvertes($cible))->toBe(1)
+        ->and($trace->result->value)->toBe('denied')
+        ->and($trace->context)->toEqual(['user_id' => $cible->id, 'motif' => $motif]);
+})->with(['patient', 'personnel sans second facteur']);
+
+it('still issues a temporary password to an account without role', function () {
+    $cible = User::factory()->create(['must_change_password' => true]);
+
+    $this->actingAs($this->admin)->post(route('administratif.comptes.temporary-password', $cible))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('administratif/comptes/mot-de-passe')->has('motDePasse'));
+});
+
+it('offers the temporary password only where it is allowed', function () {
+    userWithRole(Role::Patient, ['email' => 'patient@mail.tn']);
+    userWithRole(Role::Praticien, ['email' => 'sans-mfa@clinique.tn', 'two_factor_confirmed_at' => null]);
+    userWithRole(Role::Praticien, ['email' => 'avec-mfa@clinique.tn']);
+    User::factory()->create(['email' => 'nouveau@clinique.tn']);
+
+    $this->actingAs($this->admin)->get(route('administratif.comptes.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('comptes.data', fn ($comptes) => collect($comptes)
+            ->pluck('motDePasseTemporaire', 'email')
+            ->only(['patient@mail.tn', 'sans-mfa@clinique.tn', 'avec-mfa@clinique.tn', 'nouveau@clinique.tn'])
+            ->sortKeys()
+            ->all() === ['avec-mfa@clinique.tn' => true, 'nouveau@clinique.tn' => true, 'patient@mail.tn' => false, 'sans-mfa@clinique.tn' => false]));
+});
+
 it('lists accounts with search and filters', function () {
     userWithRole(Role::Praticien, ['name' => 'Sami Kefi', 'email' => 'sami@clinique.tn']);
     userWithRole(Role::Patient, ['name' => 'Nadia Preuve', 'email' => 'nadia@mail.tn']);

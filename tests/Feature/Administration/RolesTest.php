@@ -51,6 +51,36 @@ it('replaces a role rather than adding one', function () {
         ->and(AuditLog::where('action', 'role.assigned')->sole()->context)->toMatchArray(['ancien_role' => 'administratif']);
 });
 
+// Spec SP5 R2 : tant que le titulaire n'a pas remplacé le mot de passe temporaire que l'administratif connaît,
+// un rôle donnerait à ce dernier un accès qu'il n'a pas à avoir.
+it('refuses to assign a role before the holder\'s first login', function () {
+    $cible = User::factory()->create(['must_change_password' => true]);
+    ($this->ouvrirSession)($cible);
+
+    $this->actingAs($this->dsi)->withSession($this->confirme)->from(route('dsi.roles.index'))
+        ->post(route('dsi.roles.assign', $cible), ['role' => 'praticien'])
+        ->assertRedirect(route('dsi.roles.index'))
+        ->assertSessionHasErrors(['role' => 'Le titulaire n’a pas encore changé son mot de passe temporaire : attribuez le rôle après sa première connexion.']);
+    $trace = AuditLog::where('action', 'role.assigned')->sole();
+
+    expect($cible->refresh()->getRoleNames())->toBeEmpty()
+        ->and(DB::table('sessions')->where('user_id', $cible->id)->count())->toBe(1)
+        ->and($trace->result->value)->toBe('denied')
+        ->and($trace->context)->toEqual(['user_id' => $cible->id, 'role' => 'praticien', 'motif' => 'premiere_connexion_attendue']);
+});
+
+it('flags the accounts still waiting for their first login', function () {
+    User::factory()->create(['email' => 'attente@clinique.tn', 'must_change_password' => true]);
+    User::factory()->create(['email' => 'pret@clinique.tn']);
+
+    $this->actingAs($this->dsi)->get(route('dsi.roles.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('comptes', fn ($comptes) => collect($comptes)
+            ->pluck('premiereConnexionAttendue', 'email')
+            ->only(['attente@clinique.tn', 'pret@clinique.tn'])
+            ->sortKeys()
+            ->all() === ['attente@clinique.tn' => true, 'pret@clinique.tn' => false]));
+});
+
 it('refuses the patient role, an unknown role or a forged field', function (mixed $role) {
     $cible = User::factory()->create();
 

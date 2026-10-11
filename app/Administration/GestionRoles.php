@@ -2,11 +2,13 @@
 
 namespace App\Administration;
 
+use App\Audit\AuditResult;
 use App\Auth\SessionRevoker;
 use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Rôles et MFA par le DSI (DSI-01, spec SP5 R1, R3, R4). Un compte du personnel a au plus un rôle ;
@@ -22,6 +24,16 @@ final class GestionRoles
         if ($role === Role::Patient) {
             throw new AuthorizationException('Le rôle patient naît de l’activation, jamais d’une attribution.');
         }
+        // Séparation des tâches (spec SP5 R2) : tant que le titulaire garde le mot de passe temporaire remis par
+        // l'administratif, ce dernier pourrait se connecter à sa place et enrôler son propre second facteur.
+        if ($cible->must_change_password) {
+            audit()->record('role.assigned', $cible, AuditResult::Denied, ['user_id' => $cible->id, 'role' => $role->value, 'motif' => 'premiere_connexion_attendue']);
+
+            throw ValidationException::withMessages([
+                'role' => 'Le titulaire n’a pas encore changé son mot de passe temporaire : attribuez le rôle après sa première connexion.',
+            ]);
+        }
+
         $ancien = DB::transaction(function () use ($cible, $role) {
             $ancien = $this->roleSousVerrou($cible);
             // Remplacer le rôle DSI du dernier DSI actif reviendrait à le lui enlever.
