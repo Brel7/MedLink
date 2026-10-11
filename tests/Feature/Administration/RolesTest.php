@@ -1,6 +1,8 @@
 <?php
 
 use App\Administration\DernierDsi;
+use App\Administration\GestionComptes;
+use App\Administration\GestionRoles;
 use App\Administration\ReauthentificationTotp;
 use App\Enums\Role;
 use App\Enums\UserStatus;
@@ -8,6 +10,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -105,6 +108,61 @@ it('keeps at least one active DSI, counting only active accounts', function () {
         ->post(route('dsi.roles.revoke', $seul))->assertRedirect();
 
     expect($seul->refresh()->getRoleNames())->toBeEmpty();
+});
+
+// Spec SP5 R3 : deux actions simultanées ne doivent pas retirer chacune « l'avant-dernier » DSI.
+// Une autre connexion, hors de la transaction du test, détient le verrou commun : l'action doit l'attendre.
+it('waits for the common last-DSI lock before any change that could remove an active DSI', function (string $action) {
+    $autre = userWithRole(Role::Dsi);
+    $admin = userWithRole(Role::Administratif);
+    $actions = [
+        'retrait du rôle' => fn () => app(GestionRoles::class)->retirer($autre, $this->dsi),
+        'autre rôle' => fn () => app(GestionRoles::class)->attribuer($autre, Role::Praticien, $this->dsi),
+        'désactivation' => fn () => app(GestionComptes::class)->desactiver($autre, $admin),
+    ];
+
+    config(['database.connections.concurrente' => config('database.connections.'.config('database.default'))]);
+    $concurrente = DB::connection('concurrente');
+    $concurrente->statement("select pg_advisory_lock(hashtext('medlink.dernier_dsi'))");
+    DB::unprepared("set local lock_timeout = '200ms'");
+
+    try {
+        expect($actions[$action])->toThrow(QueryException::class, 'lock timeout');
+    } finally {
+        $concurrente->statement("select pg_advisory_unlock(hashtext('medlink.dernier_dsi'))");
+        DB::purge('concurrente');
+    }
+
+    expect($autre->refresh()->getRoleNames()->all())->toBe(['dsi'])
+        ->and($autre->status)->toBe(UserStatus::Active);
+})->with(['retrait du rôle', 'autre rôle', 'désactivation']);
+
+it('reads the target role again under the lock', function () {
+    $cible = userWithRole(Role::Praticien);
+    $perime = User::with('roles')->findOrFail($cible->id);
+    // Entre l'affichage et l'action, le compte est devenu le seul DSI actif.
+    $cible->syncRoles([Role::Dsi->value]);
+    $this->dsi->forceFill(['status' => UserStatus::Disabled])->save();
+
+    expect(fn () => app(GestionRoles::class)->attribuer($perime, Role::Praticien, $this->dsi))
+        ->toThrow(AuthorizationException::class);
+    expect(fn () => app(GestionRoles::class)->retirer(User::with('roles')->findOrFail($cible->id)->setRelation('roles', collect()), $this->dsi))
+        ->toThrow(AuthorizationException::class);
+
+    expect($cible->refresh()->getRoleNames()->all())->toBe(['dsi']);
+});
+
+it('refuses the second of two crossed removals', function () {
+    $autre = userWithRole(Role::Dsi);
+    $admin = userWithRole(Role::Administratif);
+
+    // Le DSI A retire le rôle de B, puis B (dont la requête était déjà partie) retire celui de A.
+    app(GestionRoles::class)->retirer($autre, $this->dsi);
+
+    expect(fn () => app(GestionRoles::class)->retirer($this->dsi, $autre))->toThrow(AuthorizationException::class)
+        ->and(fn () => app(GestionComptes::class)->desactiver($this->dsi, $admin))->toThrow(AuthorizationException::class)
+        ->and($this->dsi->refresh()->getRoleNames()->all())->toBe(['dsi'])
+        ->and($this->dsi->status)->toBe(UserStatus::Active);
 });
 
 it('resets MFA and logs it without any secret', function () {
