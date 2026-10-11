@@ -1,0 +1,43 @@
+DSI (dsi@demo.medlink.tn), ré-authentifié par code TOTP ; il est 11/10/2026 09:33 à Tunis
+
+
+### 1. Annonce d'une maintenance qui commence dans 47 h : refusée par l'application
+
+  debut=2026-10-13T08:33 fin=2026-10-13T10:33 (heure de Tunis) → REFUS : Le début doit être au moins 48 h après l’annonce.
+  Maintenances en base : 1 avant, 1 après
+
+### 2. La même annonce écrite directement en SQL : refusée par PostgreSQL
+
+BEGIN
+ERROR:  new row for relation "maintenances" violates check constraint "maintenances_preavis_check"
+DETAIL:  Failing row contains (5, 2026-10-13 07:33:09+00, 2026-10-13 09:33:09+00, Essai direct en SQL, 1, null, null, 2026-10-11 08:33:09+00).
+
+### 3. Annonce à 72 h : acceptée, le bandeau s'affiche pour tous
+
+  debut=2026-10-14T09:33 fin=2026-10-14T11:33 → HTTP 200, maintenance n° 6 enregistrée
+ id |         debut          |          fin           |                      message                       |     annoncee_le     |     preavis     
+----+------------------------+------------------------+----------------------------------------------------+---------------------+-----------------
+  6 | 2026-10-14 08:33:00+00 | 2026-10-14 10:33:00+00 | Démonstration : maintenance annoncée puis annulée. | 2026-10-11 08:33:09 | 2 days 23:59:51
+(1 row)
+  Page de connexion, sans être connecté : bandeau « Démonstration : maintenance annoncée puis annulée. » (2026-10-14T09:33:00+01:00 → 2026-10-14T11:33:00+01:00)
+
+### 4. Annulation : le bandeau revient à la maintenance déjà annoncée
+
+  POST /dsi/maintenance/6/annuler → HTTP 302 ; annulée le 2026-10-11 08:33:15 (UTC)
+  Page de connexion : bandeau « Mise à jour du serveur de la base de données. » (2026-10-14T22:00:00+01:00 → 2026-10-15T00:00:00+01:00)
+
+### Journal d'audit
+
+  heure   |       compte        |        action         | result  |       contexte        
+----------+---------------------+-----------------------+---------+-----------------------
+ 08:33:02 | dsi@demo.medlink.tn | reauth.succeeded      | success | {"user_id": 1}
+ 08:33:10 | dsi@demo.medlink.tn | maintenance.scheduled | success | {"maintenance_id": 6}
+ 08:33:15 | dsi@demo.medlink.tn | maintenance.cancelled | success | {"maintenance_id": 6}
+(3 rows)
+Nettoyage : maintenance n° 6 de la démonstration retirée de la table.
+
+### Lecture
+
+Une maintenance s'annonce au moins 48 h à l'avance (SEC-09) : l'application refuse un préavis plus court avec un
+message clair, et une contrainte CHECK de PostgreSQL (debut >= created_at + 48 h) le refuse aussi en SQL direct.
+Le bandeau s'affiche pour tous dès l'annonce, page de connexion comprise ; l'annonce exige un code TOTP récent.

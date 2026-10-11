@@ -1,0 +1,59 @@
+$ php artisan sauvegardes:creer
+
+  Sauvegarde medlink-20261011-082839.tar.age chiffrée et copiée hors site.
+
+### 1. Archive chiffrée avec age et la clé publique du DSI
+
+  $ head -n 1 medlink-20261011-082839.tar.age
+  age-encryption.org/v1
+  2e ligne (destinataire) : -> X25519 …
+  $ tar -tf medlink-20261011-082839.tar.age
+  tar: This does not look like a tar archive
+  tar: Skipping to next header
+  tar: Exiting with failure status due to previous errors
+  (code de sortie : 2)
+
+### 2. Rien de lisible dans l'archive
+
+  Numéros de dossier (ML- et 6 chiffres)   : 0 occurrence
+  Noms des patients (Kefi, Trabelsi, Gharbi) : 0 occurrence
+  « CREATE TABLE »                         : 0 occurrence
+  « audit_logs »                           : 0 occurrence
+  « manifeste.json »                       : 0 occurrence
+  Pour comparaison, un export SQL en clair de la seule table patients contient 20 numéros de dossier.
+
+### 3. Déchiffrement avec une autre clé que celle du DSI
+
+  $ age --decrypt --identity=autre-cle.txt medlink-20261011-082839.tar.age
+  age: error: no identity matched any of the recipients
+  (code de sortie : 1)
+
+### 4. Restauration testée dans une base jetable, avec la clé privée du DSI (hors du serveur et du dépôt)
+
+  $ docker compose run --rm -T -v <dossier de la clé, hors dépôt>:/cles:ro app \
+        php artisan sauvegardes:restaurer --cle=<clé privée du DSI>
+  Restauration de medlink-20261011-082839.tar.age conforme au manifeste en 48 s.
+  Durée mesurée de bout en bout (démarrage du conteneur compris) : 107 s
+  Bases de restauration restantes : 0  (base jetable supprimée ✓)
+
+### 5. Table sauvegardes
+
+ id |             fichier             | statut  | taille |   empreinte   |   fin    | copie_verifiee | restauration_testee | duree_s 
+----+---------------------------------+---------+--------+---------------+----------+----------------+---------------------+---------
+  3 | medlink-20261011-082839.tar.age | reussie | 164072 | 172e19d8e23d… | 08:28:49 |                | 08:31:16            |      48
+(1 row)
+
+### Journal d'audit
+
+  heure   |   compte   |        action         | result  |                     contexte                     
+----------+------------+-----------------------+---------+--------------------------------------------------
+ 08:28:49 | (commande) | backup.created        | success | {"taille": 164072, "sauvegarde_id": 3}
+ 08:31:16 | (commande) | backup.restore_tested | success | {"ecarts": 0, "duree_s": 48, "sauvegarde_id": 3}
+(2 rows)
+
+### Lecture
+
+L'archive (base et documents) est chiffrée avec age pour la clé publique du DSI : le serveur sait chiffrer, jamais
+déchiffrer. Sans la clé privée, gardée hors du serveur, l'archive n'est ni lisible ni même reconnaissable comme tar ;
+APP_KEY et MEDLINK_FILES_KEY n'y sont pas. La restauration testée dans une base jetable compare chaque table et
+chaque document au manifeste, puis supprime la base (SEC-11).

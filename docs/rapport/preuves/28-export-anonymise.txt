@@ -1,0 +1,52 @@
+Personnel administratif (admin.sousse) : export des 8 semaines d'activité de démonstration, par semaine
+
+
+### 1. GET /administratif/supervision/export?du=2026-08-10&au=2026-10-10&grain=semaine
+
+  HTTP 200
+  Content-Type: text/csv; charset=UTF-8
+  Content-Disposition: attachment; filename=medlink-statistiques-2026-08-10-2026-10-10.csv
+  Cache-Control: no-store, private
+
+  clinique;specialite;periode;rendez_vous;annules;non_honores;taux_remplissage
+  Sousse;"Médecine générale";2026-08-10;12;1;1;42,9
+  Tunis;"Médecine générale";2026-08-10;11;0;1;41,7
+  Tunis;Pédiatrie;2026-08-10;11;2;0;37,5
+  Sfax;"Médecine générale";2026-08-17;9;1;1;50,0
+  Sousse;"Médecine générale";2026-08-17;13;3;0;42,9
+  Tunis;"Médecine générale";2026-08-17;10;0;1;41,7
+  …
+  Tunis;Pédiatrie;2026-10-05;13;1;3;45,8
+  # Lignes retirées (moins de 5 patients) : 24
+
+  30 lignes de données (clinique × spécialité × semaine), séparateur « ; », UTF-8
+
+### 2. Aucune donnée qui identifie un patient
+
+  Numéros de dossier (ML-…)               : aucun ✓
+  Noms et prénoms de 14 patients cherchés : aucun ✓
+  Colonnes : clinique;specialite;periode;rendez_vous;annules;non_honores;taux_remplissage  (aucun identifiant, aucun motif)
+  Même période par mois : 15 lignes ; # Lignes retirées (moins de 5 patients) : 3
+
+### 3. Neutralisation des formules (injection dans un tableur)
+
+  ExportAnonymise::cellule("=1+1")      → "'=1+1"
+  ExportAnonymise::cellule("+33")       → "'+33"
+  ExportAnonymise::cellule("-2")        → "'-2"
+  ExportAnonymise::cellule("@SUM(A1)")  → "'@SUM(A1)"
+  ExportAnonymise::cellule("Sousse")    → "Sousse"
+
+### Journal d'audit
+
+  heure   |            email             |     action     |     du     |     au     |  grain  | lignes | retirees 
+----------+------------------------------+----------------+------------+------------+---------+--------+----------
+ 08:27:36 | admin.sousse@demo.medlink.tn | stats.exported | 2026-08-10 | 2026-10-10 | semaine | 30     | 24
+ 08:27:49 | admin.sousse@demo.medlink.tn | stats.exported | 2026-08-10 | 2026-10-10 | mois    | 15     | 3
+(2 rows)
+
+### Lecture
+
+L'export ne contient que des agrégats : une ligne qui concerne moins de 5 patients distincts est retirée avant
+l'écriture, et le pied du fichier dit seulement combien (ADM-06). Une cellule qui commence par =, +, -, @, une
+tabulation ou un retour chariot est préfixée d'une apostrophe : le tableur l'affiche, sans l'exécuter (A03).
+Chaque export est journalisé avec ses filtres et le nombre de lignes retirées.

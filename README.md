@@ -31,7 +31,7 @@ docker compose build app                                  # image PHP 8.4 + Node
 docker compose run --rm --no-deps app composer install
 docker compose run --rm --no-deps app npm install
 docker compose run --rm --no-deps app php artisan key:generate
-docker compose up -d                                      # app, queue, scheduler, pgsql, mailpit, clamav
+docker compose up -d                                      # app, queue, scheduler, pgsql, mailpit, clamav, minio
 docker compose exec app php artisan migrate --seed
 docker compose exec app npm run build
 ```
@@ -41,6 +41,7 @@ docker compose exec app npm run build
 | Application                | http://localhost:8088                                           |
 | Emails capturés (Mailpit)  | http://localhost:8025                                           |
 | PostgreSQL (depuis l'hôte) | `localhost:54320` (utilisateur `sail`, mot de passe `password`) |
+| Console MinIO (sauvegardes) | http://localhost:9001 (compte des fichiers `~/.medlink/minio-root-user` et `minio-root-password`) |
 
 Le service `scheduler` exécute les tâches planifiées : la commande `rendez-vous:rappels` envoie toutes les 15 minutes les rappels des rendez-vous qui commencent dans les 24 h.
 
@@ -64,7 +65,7 @@ Rechargement à chaud pendant le développement : `docker compose up -d node` (s
 
 ## Comptes de démonstration
 
-Tous les comptes de démonstration utilisent le mot de passe **`Demo-MedLink-2026!`**.
+Tous les comptes de démonstration, sauf `nouveau.personnel`, utilisent le mot de passe **`Demo-MedLink-2026!`**.
 
 Les comptes déjà enrôlés en double authentification partagent le secret TOTP **`JBSWY3DPEHPK3PXP`**. Ajoutez-le à Google Authenticator, Microsoft Authenticator ou FreeOTP pour obtenir les codes.
 
@@ -78,6 +79,7 @@ Les comptes déjà enrôlés en double authentification partagent le secret TOTP
 | Praticien               | `dr.haddad@demo.medlink.tn`          | MFA enrôlée                                                |
 | Praticien               | `praticien.sans-mfa@demo.medlink.tn` | Enrôlement MFA imposé à la première connexion              |
 | Patient                 | `patient@demo.medlink.tn`            | Dossier `ML-000100`, MFA facultative                       |
+| Personnel sans rôle     | `nouveau.personnel@demo.medlink.tn`  | Sans mot de passe connu : l'administratif en émet un temporaire (menu Comptes), puis le DSI attribue le rôle |
 
 ### Activer un compte patient
 
@@ -125,7 +127,7 @@ docker compose exec app php artisan queue:retry all                       # seul
 ## Dossier médical
 
 - **Praticien** (`dr.benali@demo.medlink.tn`) : **Mes patients** (`/praticien/patients`) liste les patients avec qui il a au moins un rendez-vous confirmé ou passé ; un rendez-vous annulé ne compte pas. Le dossier montre les rendez-vous avec ce patient, les comptes-rendus et les documents ; chaque ouverture est journalisée. Un compte-rendu se rédige depuis le dossier ou depuis un rendez-vous ; le modifier ajoute une version, seul l'auteur le peut et voit l'historique.
-- **Documents** : « Déposer un document » (titre, type, fichier PDF, JPEG ou PNG de 10 Mo au plus). Le vrai format est lu dans le contenu, puis ClamAV analyse le fichier ; ensuite seulement il est chiffré et stocké. Le document reste invisible du patient jusqu'à **Publier** ; le patient reçoit alors un email neutre, sans titre. **Retirer** le masque au patient sans le supprimer.
+- **Documents** : « Déposer un document » (titre, type, fichier PDF, JPEG ou PNG de 10 Mo au plus). Le vrai format est lu dans le contenu, puis ClamAV analyse le fichier ; ensuite seulement il est chiffré et stocké. Le document reste invisible du patient jusqu'à **Publier** ; le patient reçoit alors un email neutre, sans titre. **Retirer** le masque au patient sans le supprimer ; tout praticien du patient peut retirer un document publié, et le journal indique qui l'a fait.
 - **Patient** (`patient@demo.medlink.tn`) : **Mes résultats** (`/patient/documents`) liste les documents publiés et non retirés ; l'accueil indique ceux qu'il n'a pas encore téléchargés. Le fichier téléchargé porte un nom neutre (`medlink-document-{id}.pdf`).
 - **Personnel administratif et DSI** : aucun accès au dossier médical (403 journalisé).
 - **Tester l'antivirus** : un fichier EICAR brut renommé en `.pdf` est refusé dès le contrôle du format ; pour atteindre ClamAV, placer la chaîne EICAR dans un vrai PDF (voir `ClamAvIntegrationTest`).
@@ -143,6 +145,72 @@ docker compose restart app queue
 ```
 
 `DossierDemoSeeder` ne fait rien si le dossier du patient de démonstration a déjà un compte-rendu ou un document ; sans ClamAV joignable, il crée le compte-rendu mais aucun fichier.
+
+## Back-office et supervision
+
+- **Personnel administratif** (`admin.sousse@demo.medlink.tn`) :
+  - **Comptes** crée un compte du personnel (nom, email), sans rôle. Le mot de passe temporaire s'affiche une seule fois, à remettre en main propre ; il doit être changé à la première connexion. Les actions désactiver, réactiver et nouveau mot de passe temporaire demandent une confirmation. Un mot de passe temporaire n'est jamais remis à un patient, ni à un membre du personnel qui a un rôle sans second facteur enrôlé. Le DSI n'attribue un rôle qu'après la première connexion du titulaire.
+  - **Dossiers patients** crée un dossier (numéro `ML-…` attribué automatiquement), enregistre le contrôle d'identité, puis émet le code d'activation.
+  - Les pages qui affichent un mot de passe temporaire ou un code d'activation sont chiffrées dans l'historique du navigateur, et l'historique est effacé au retour et à la déconnexion : « Précédent » ne les réaffiche pas. Le navigateur ne chiffre que sur `localhost` ou en HTTPS : ouvrez l'application par http://localhost:8088.
+  - **Supervision** affiche l'activité par clinique et par période (rendez-vous pris, honorés, non honorés, annulés, reportés, taux de remplissage) et l'exporte en CSV anonymisé : toute ligne qui concerne moins de 5 patients est retirée, et une cellule qui commence comme une formule est neutralisée. Aucun contenu médical n'y figure.
+- **DSI** (`dsi@demo.medlink.tn`), sans aucun accès au dossier médical :
+  - **Rôles et accès** attribue un rôle (un seul par compte) et réinitialise la double authentification. Chaque modification demande un code TOTP de moins de 5 minutes, et le dernier DSI ne peut pas perdre son rôle.
+  - **Journal d'audit** se consulte avec des filtres (email de l'auteur ou du compte visé, numéro de dossier, action, résultat, période), en lecture seule ; chaque consultation est elle-même journalisée.
+  - **Alertes** : consultations en rafale (20 dossiers en 10 min), échecs de connexion répétés (10 en 15 min), connexion inhabituelle (hors de 06:00–22:00, ou depuis une adresse IP absente des 90 derniers jours). Les DSI reçoivent un email. Les seuils, la plage horaire et la durée d'historique se modifient à l'écran ; une plage dont le début égale la fin couvre toute la journée, et seule l'adresse IP est alors jugée.
+  - **Maintenance** s'annonce au moins 48 h à l'avance ; le bandeau s'affiche pour tous, page de connexion comprise, jusqu'à la fin.
+  - **État du système** montre le dernier résultat des contrôles lancés toutes les 5 minutes : base, file d'attente, planificateur, ClamAV, espace disque, âge de la dernière sauvegarde, copie hors site. Les DSI reçoivent un email quand un contrôle passe en échec, puis quand il est rétabli.
+
+Tâches planifiées du service `scheduler` (heure de Tunis) : `alertes:analyser` et `supervision:verifier` toutes les 5 minutes, `sauvegardes:creer` à 02:00, `sauvegardes:verifier` à 06:00.
+
+### Sauvegardes et restauration
+
+Chaque nuit, `sauvegardes:creer` place dans une archive le `pg_dump` de la base, les documents (déjà chiffrés) et un manifeste (nombre de lignes par table, empreinte de chaque document). L'archive est chiffrée avec [age](https://age-encryption.org) et la **clé publique** du DSI : le serveur sait chiffrer, jamais déchiffrer, car la clé privée reste hors du serveur. `APP_KEY` et `MEDLINK_FILES_KEY` ne sont jamais dans l'archive ; conservez-les à part. Les 7 dernières archives restent sur le disque local, et chacune est copiée hors site dans MinIO (stockage compatible S3). À 06:00, `sauvegardes:verifier` relit la copie distante, compare son empreinte et la renvoie si elle manque. Le compte de l'application peut déposer et relire, mais pas supprimer ; la rétention (35 jours) est appliquée par MinIO, sur un compartiment versionné.
+
+Mise en place, une seule fois :
+
+```bash
+docker compose run --rm --no-deps -T app age-keygen > ~/medlink-cle-sauvegarde.txt # clé privée : hors du dépôt et du serveur
+grep -o 'age1[0-9a-z]*' ~/medlink-cle-sauvegarde.txt                                # clé publique → MEDLINK_BACKUP_RECIPIENT dans .env
+openssl rand -hex 20                                                                # secret du compte de l'application → BACKUP_S3_SECRET dans .env
+install -d -m 700 ~/.medlink                                                        # identifiants administrateur de MinIO : hors du dépôt, jamais dans .env
+printf 'medlink-admin' > ~/.medlink/minio-root-user
+openssl rand -hex 20 | tr -d '
+' > ~/.medlink/minio-root-password
+chmod 600 ~/.medlink/minio-root-*
+docker compose up -d minio
+docker compose run --rm minio-init                                                  # compartiment, rétention, compte limité de l'application
+docker compose restart app queue scheduler
+```
+
+Les identifiants administrateur de MinIO sont des secrets Docker Compose, remis aux seuls conteneurs `minio` et `minio-init` : l'application, qui voit tout le dépôt et son `.env`, ne peut ni les lire ni supprimer une sauvegarde. Si un fichier manque, Docker crée un dossier à sa place et MinIO refuse de démarrer : supprimer ce dossier (`sudo rmdir ~/.medlink/minio-root-user`), créer le fichier, puis relancer `docker compose up -d minio`. Une installation existante garde ses valeurs : copier `MINIO_ROOT_USER` et `MINIO_ROOT_PASSWORD` du `.env` dans ces deux fichiers, puis les retirer du `.env`.
+
+Utilisation :
+
+```bash
+docker compose exec app php artisan sauvegardes:creer       # sauvegarde immédiate
+docker compose exec app php artisan sauvegardes:verifier    # relecture de la copie hors site
+docker compose run --rm -v ~/medlink-cle-sauvegarde.txt:/cle.txt:ro app php artisan sauvegardes:restaurer --cle=/cle.txt
+```
+
+`sauvegardes:restaurer` déchiffre la dernière sauvegarde réussie (ou celle passée en argument), la restaure dans une base jetable `medlink_restauration_…`, compare chaque table et chaque document au manifeste, mesure la durée, puis supprime la base. La clé privée est seulement lue : elle n'est ni copiée ni journalisée. L'écran **État du système** affiche la date du dernier test réussi. Les tests qui utilisent les vrais `pg_dump`, `age` et MinIO se lancent à part : `docker compose exec app php artisan test --group=exploitation` ; leurs objets vont sous le préfixe `tests/`, que MinIO efface au bout d'un jour.
+
+Les images officielles de MinIO n'étant plus publiées sur Docker Hub, `compose.yaml` utilise `pgsty/minio` et `pgsty/mc`, des reconstructions de MinIO maintenues par le projet Pigsty.
+
+Mettre à jour une installation existante (après la mise en place ci-dessus) :
+
+```bash
+docker compose build app                                                   # ajoute pg_dump 18 et age à l'image
+docker compose up -d
+docker compose exec app composer install
+docker compose exec app php artisan migrate
+docker compose exec app php artisan db:seed --class=RoleSeeder             # permissions du back-office et du DSI
+docker compose exec app php artisan permission:cache-reset
+docker compose exec app php artisan db:seed --class=BackOfficeDemoSeeder   # facultatif : données de démonstration
+docker compose exec app npm run build
+docker compose restart queue scheduler
+```
+
+`BackOfficeDemoSeeder` crée le compte `nouveau.personnel@demo.medlink.tn` sans rôle, une alerte « consultations en rafale » non traitée, une maintenance annoncée à J+3 et huit semaines de rendez-vous passés (patients fictifs `ML-800001` à `ML-800012`) pour le tableau de bord. Il ne recrée rien s'il a déjà tourné, et une installation neuve (`migrate --seed`) l'exécute déjà.
 
 ## Qualité et sécurité
 
@@ -163,11 +231,15 @@ Les mesures de sécurité et leurs preuves sont décrites dans [`docs/rapport/pr
 | Dossier               | Contenu                                                                                                                    |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `app/Activation`      | Codes d'activation et activation des comptes patients (PAT-01, RG-09)                                                      |
+| `app/Administration`  | Comptes du personnel, dossiers patients, rôles et ré-authentification TOTP (ADM-02, ADM-04, DSI-01)                        |
 | `app/Agenda`          | Calcul des créneaux et agenda unifié (PRA-02, PRA-03, RG-05)                                                               |
-| `app/Audit`           | Journal d'audit en insertion seule (SEC-06)                                                                                |
+| `app/Alertes`         | Détection des activités suspectes (DSI-03)                                                                                 |
+| `app/Audit`           | Journal d'audit en insertion seule et sa consultation filtrée (SEC-06, DSI-02)                                             |
 | `app/Auth`            | Verrouillage anti force brute et révocation des sessions                                                                   |
+| `app/Exploitation`    | Sauvegardes chiffrées, restauration testée, maintenance et contrôles de supervision (SEC-09, SEC-11)                       |
 | `app/Http/Middleware` | En-têtes de sécurité, sessions, compte actif, MFA obligatoire, mot de passe temporaire                                     |
 | `app/Policies`        | Contrôle d'accès par objet (refus par défaut)                                                                              |
 | `app/RendezVous`      | Réservation atomique, règles de gestion, créneaux proposés, détection des conflits (PAT-05, RG-01 à RG-03)                 |
+| `app/Statistiques`    | Indicateurs d'activité et export CSV anonymisé (ADM-05, ADM-06)                                                            |
 | `resources/js/pages`  | Pages Inertia/React (`activation/`, `auth/`, `patient/`, `praticien/`, `administratif/`, `dsi/`, `security/`, `settings/`) |
 | `scripts/preuves.py`  | Génération des preuves de sécurité                                                                                         |

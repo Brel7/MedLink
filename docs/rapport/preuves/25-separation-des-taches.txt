@@ -1,0 +1,67 @@
+Compte « Agent Rôles » (n° 20) créé sans rôle par l'administratif ; DSI : dsi@demo.medlink.tn (n° 1)
+
+
+### 1. L'administratif (admin.sousse) ne gère pas les rôles
+
+  GET  /dsi/roles               → HTTP 403  REFUS (403)
+  POST /dsi/roles/20            → HTTP 403  REFUS (403)
+  Rôle du compte en base : aucun
+
+### 2. Le DSI ne crée pas de compte
+
+  GET  /administratif/comptes   → HTTP 403  REFUS (403)
+  POST /administratif/comptes   → HTTP 403  REFUS (403)
+  Compte dsi.essai-1011101812@demo.medlink.tn en base : 0
+
+### 3. Attribution d'un rôle sans ré-authentification récente
+
+  POST /dsi/roles/20 (rôle administratif) → HTTP 302 vers /dsi/confirmer
+  Rôle du compte en base : aucun (rien n'a changé)
+
+### 4. Ré-authentification par code TOTP, à usage unique
+
+  POST /dsi/confirmer, code valide      → HTTP 302 vers /dsi/roles : accepté, valable 5 minutes
+  POST /dsi/confirmer, même code rejoué → REFUS : « Code invalide. »
+
+### 5. Attribution puis retrait du rôle, une fois la ré-authentification faite
+
+  POST /dsi/roles/20          → HTTP 302 ; rôle en base : aucun
+  POST /dsi/roles/20/retirer  → HTTP 302 ; rôle en base : aucun
+
+### 6. Le dernier DSI actif ne perd ni son rôle ni son compte
+
+  DSI, sur son propre compte : POST /dsi/roles/1/retirer → HTTP 403  REFUS (403)
+  Administratif : POST /administratif/comptes/1/desactiver → HTTP 403  REFUS (403 : dernier DSI actif)
+  Retrait demandé directement au service (GestionRoles) → REFUS : Le dernier administrateur (DSI) actif doit le rester.
+  dsi@demo en base : rôle dsi, statut active
+
+### 7. Deux DSI se retirent mutuellement leur rôle au même instant
+
+  dsi@demo retire le rôle DSI d'admin.sfax (transaction retenue 4 s) → accepté
+  admin.sfax retire le rôle DSI de dsi@demo, au même moment       → REFUS après 2.6 s d’attente : Le dernier administrateur (DSI) actif doit le rester.
+  Comptes DSI actifs après la course : 1  ✓ un DSI reste
+  Remise en état : dsi@demo → dsi, admin.sfax → administratif
+
+### Journal d'audit
+
+  heure   |            compte            |      action      | result  |                             contexte                             
+----------+------------------------------+------------------+---------+------------------------------------------------------------------
+ 09:18:20 | admin.sousse@demo.medlink.tn | access.denied    | denied  | {"path": "dsi/roles", "route": "dsi.roles.index", "method": "GET
+ 09:18:20 | admin.sousse@demo.medlink.tn | access.denied    | denied  | {"path": "dsi/roles/20", "route": "dsi.roles.assign", "method": 
+ 09:18:34 | dsi@demo.medlink.tn          | access.denied    | denied  | {"path": "administratif/comptes", "route": "administratif.compte
+ 09:18:35 | dsi@demo.medlink.tn          | access.denied    | denied  | {"path": "administratif/comptes", "route": "administratif.compte
+ 09:19:01 | dsi@demo.medlink.tn          | reauth.succeeded | success | {"user_id": 1}
+ 09:19:02 | dsi@demo.medlink.tn          | reauth.failed    | denied  | {"user_id": 1}
+ 09:19:03 | dsi@demo.medlink.tn          | role.assigned    | denied  | {"role": "administratif", "motif": "premiere_connexion_attendue"
+ 09:19:08 | dsi@demo.medlink.tn          | role.revoked     | success | {"user_id": 20, "ancien_role": null}
+ 09:19:13 | dsi@demo.medlink.tn          | access.denied    | denied  | {"path": "dsi/roles/1/retirer", "route": "dsi.roles.revoke", "me
+ 09:19:14 | admin.sousse@demo.medlink.tn | access.denied    | denied  | {"path": "administratif/comptes/1/desactiver", "route": "adminis
+ 09:19:20 | (commande)                   | role.revoked     | success | {"user_id": 3, "ancien_role": "dsi"}
+(11 rows)
+Nettoyage : compte « Agent Rôles » désactivé (statut « disabled »).
+
+### Lecture
+
+Séparation des tâches : l'administratif crée les comptes sans pouvoir donner de droits, le DSI attribue les rôles sans
+pouvoir créer de compte (DSI-01, A01). Chaque changement de droits exige un code TOTP saisi depuis moins de 5 minutes ;
+un code ne sert qu'une fois. Le dernier DSI actif ne peut être ni privé de son rôle ni désactivé, même par deux demandes simultanées (section 7).
