@@ -175,7 +175,8 @@ it('shows an empty list for an unknown record number', function () {
 });
 
 it('never shows a patient name', function () {
-    $patient = Patient::factory()->create();
+    // Nom fixe : un nom tiré au hasard peut se retrouver dans le nom ou l'email d'un autre compte de la page.
+    $patient = Patient::factory()->create(['first_name' => 'Zéphyrine', 'last_name' => 'Quarantotto']);
     AuditLog::factory()->dossierConsulte($patient)->create();
 
     $this->actingAs($this->dsi)->get(route('dsi.journal.index'))->assertOk()

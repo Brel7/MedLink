@@ -14,6 +14,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Factories\Sequence;
 use Illuminate\Support\Facades\Notification;
 
 /** DSI-03, spec SP5 R9 : trois règles lisent le journal, une alerte n'est levée qu'une fois par règle, cible et fenêtre. */
@@ -293,7 +294,9 @@ it('emails every active DSI without medical data', function () {
     $autreActif = userWithRole(Role::Dsi);
     $desactive = userWithRole(Role::Dsi, ['status' => UserStatus::Disabled]);
     $praticien = userWithRole(Role::Praticien);
-    $patients = Patient::factory()->count(21)->create();
+    // Noms fixes : un nom tiré au hasard peut se retrouver dans le nom ou l'email d'un compte cité par l'email.
+    $patients = Patient::factory()->count(21)
+        ->sequence(fn (Sequence $s) => ['first_name' => 'Zéphyrine', 'last_name' => 'Quarantotto'.chr(65 + $s->index)])->create();
     foreach ($patients as $patient) {
         AuditLog::factory()->dossierConsulte($patient, $praticien)->create(['created_at' => $this->maintenant->subMinutes(2)->utc()]);
     }
