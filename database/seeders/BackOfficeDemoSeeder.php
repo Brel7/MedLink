@@ -49,12 +49,14 @@ class BackOfficeDemoSeeder extends Seeder
     /** Mot de passe aléatoire jamais affiché : le compte attend son rôle, puis un mot de passe temporaire. */
     private function compteSansRole(): void
     {
-        User::firstOrCreate(['email' => self::SANS_ROLE], [
+        $compte = User::firstOrCreate(['email' => self::SANS_ROLE], [
             'name' => 'Nouveau Personnel',
             'password' => Str::password(24),
             'status' => 'active',
             'must_change_password' => true,
         ]);
+        // Comme un compte créé par l'administratif : l'adresse est vérifiée à la création.
+        $compte->forceFill(['email_verified_at' => $compte->email_verified_at ?? now()])->save();
     }
 
     private function alerte(): void

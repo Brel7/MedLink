@@ -35,7 +35,9 @@ it('creates a staff account without role that must change its password', functio
 
     $compte = User::where('email', BackOfficeDemoSeeder::SANS_ROLE)->sole();
 
+    // Créé par le personnel comme dans le vrai parcours : email déjà vérifié, la connexion ne bute pas.
     expect($compte->roles)->toBeEmpty()
+        ->and($compte->email_verified_at)->not->toBeNull()
         ->and($compte->must_change_password)->toBeTrue()
         ->and($compte->password)->not->toBe(DemoStaffSeeder::PASSWORD);
 });
