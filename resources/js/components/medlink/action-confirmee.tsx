@@ -1,5 +1,6 @@
 import { Form } from '@inertiajs/react';
 import { useState } from 'react';
+import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -51,22 +52,32 @@ export default function ActionConfirmee({
                     options={{ preserveScroll: true }}
                     onSuccess={() => setOuvert(false)}
                 >
-                    {({ processing }) => (
-                        <DialogFooter>
-                            <DialogClose asChild>
-                                <Button type="button" variant="outline">
-                                    Annuler
+                    {({ processing, errors }) => (
+                        <>
+                            {/* Un refus du serveur (état du compte changé depuis l'affichage) reste dans la fenêtre. */}
+                            {Object.values(errors).map((message) => (
+                                <InputError
+                                    key={message}
+                                    message={message}
+                                    className="mb-4"
+                                />
+                            ))}
+                            <DialogFooter>
+                                <DialogClose asChild>
+                                    <Button type="button" variant="outline">
+                                        Annuler
+                                    </Button>
+                                </DialogClose>
+                                <Button
+                                    variant={
+                                        destructive ? 'destructive' : 'default'
+                                    }
+                                    disabled={processing}
+                                >
+                                    {libelle}
                                 </Button>
-                            </DialogClose>
-                            <Button
-                                variant={
-                                    destructive ? 'destructive' : 'default'
-                                }
-                                disabled={processing}
-                            >
-                                {libelle}
-                            </Button>
-                        </DialogFooter>
+                            </DialogFooter>
+                        </>
                     )}
                 </Form>
             </DialogContent>

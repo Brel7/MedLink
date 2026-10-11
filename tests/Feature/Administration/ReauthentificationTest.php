@@ -42,6 +42,27 @@ it('refuses a replayed code', function () {
     $this->actingAs($this->dsi)->post(route('dsi.reauth.store'), ['code' => $code])->assertSessionHasErrors('code');
 });
 
+// Spec SP5 R7 : la fenêtre de tolérance accepte le code du pas suivant ; c'est ce pas qui doit être mémorisé.
+it('refuses a replayed code of the next time step', function () {
+    // Pas de temps figé : les deux essais tombent dans le même pas, quelle que soit la seconde du test.
+    $google2fa = new class extends Google2FA
+    {
+        public int $pas = 0;
+
+        public function getTimestamp()
+        {
+            return $this->pas;
+        }
+    };
+    $google2fa->pas = intdiv(time(), 30);
+    app()->instance(Google2FA::class, $google2fa);
+    $code = $google2fa->oathTotp(SECRET_DEMO, $google2fa->pas + 1);
+
+    $this->actingAs($this->dsi)->post(route('dsi.reauth.store'), ['code' => $code])->assertSessionHasNoErrors();
+
+    $this->actingAs($this->dsi)->post(route('dsi.reauth.store'), ['code' => $code])->assertSessionHasErrors('code');
+});
+
 it('refuses a wrong or malformed code with a logged failure', function (mixed $code) {
     $this->actingAs($this->dsi)->post(route('dsi.reauth.store'), ['code' => $code])->assertSessionHasErrors('code');
 

@@ -15,6 +15,8 @@ type Compte = {
     mfaActive: boolean;
     actif: boolean;
     estSoi: boolean;
+    /** Le titulaire n'a pas encore remplacé son mot de passe temporaire : pas d'attribution de rôle. */
+    premiereConnexionAttendue: boolean;
 };
 
 type Props = {
@@ -59,6 +61,14 @@ export default function RolesIndex({ comptes, roles }: Props) {
                             {!compte.actif && (
                                 <Badge variant="outline">Désactivé</Badge>
                             )}
+                            {compte.premiereConnexionAttendue && (
+                                <Badge
+                                    variant="outline"
+                                    title="Le rôle s’attribue après la première connexion du titulaire, quand il a remplacé son mot de passe temporaire."
+                                >
+                                    Première connexion attendue
+                                </Badge>
+                            )}
 
                             {compte.estSoi ? (
                                 <p className="text-sm text-muted-foreground">
@@ -88,6 +98,9 @@ export default function RolesIndex({ comptes, roles }: Props) {
                                                         compte.role ?? ''
                                                     }
                                                     required
+                                                    disabled={
+                                                        compte.premiereConnexionAttendue
+                                                    }
                                                     className="h-8 rounded-md border bg-background px-2 text-sm"
                                                 >
                                                     <option value="" disabled>
@@ -104,7 +117,10 @@ export default function RolesIndex({ comptes, roles }: Props) {
                                                 </select>
                                                 <Button
                                                     size="sm"
-                                                    disabled={processing}
+                                                    disabled={
+                                                        processing ||
+                                                        compte.premiereConnexionAttendue
+                                                    }
                                                 >
                                                     Attribuer
                                                 </Button>

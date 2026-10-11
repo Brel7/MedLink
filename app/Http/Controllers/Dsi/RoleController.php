@@ -35,6 +35,7 @@ class RoleController extends Controller
                 'mfaActive' => $user->two_factor_confirmed_at !== null,
                 'actif' => $user->status === UserStatus::Active,
                 'estSoi' => $user->is($moi),
+                'premiereConnexionAttendue' => $user->must_change_password,
             ]);
 
         return Inertia::render('dsi/roles/index', [
