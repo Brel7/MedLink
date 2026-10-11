@@ -159,6 +159,32 @@ it('raises an unusual login alert outside 06:00-22:00 Tunis time', function (str
     '00:15 après minuit' => ['00:15', true],
 ]);
 
+it('uses the hours stored in the rule, falling back on the configuration', function (array $parametres, string $heure, bool $alerte) {
+    RegleAlerte::where('code', 'connexion_inhabituelle')->update(['parametres' => json_encode($parametres, JSON_THROW_ON_ERROR)]);
+    $user = userWithRole(Role::Praticien);
+    ($this->connexionPassee)($user, 1);
+    ($this->seConnecter)($user, $heure);
+
+    expect(($this->analyser)())->toBe($alerte ? 1 : 0);
+})->with([
+    'plage 06:00–00:00, 23:30' => [['debut' => '06:00', 'fin' => '00:00', 'historique_jours' => 90], '23:30', false],
+    'plage 06:00–00:00, 00:15' => [['debut' => '06:00', 'fin' => '00:00', 'historique_jours' => 90], '00:15', true],
+    'plage de nuit 20:00–08:00, 03:00' => [['debut' => '20:00', 'fin' => '08:00', 'historique_jours' => 90], '03:00', false],
+    'plage de nuit 20:00–08:00, 12:00' => [['debut' => '20:00', 'fin' => '08:00', 'historique_jours' => 90], '12:00', true],
+    'début égal à la fin : toute la journée' => [['debut' => '00:00', 'fin' => '00:00', 'historique_jours' => 90], '03:00', false],
+    'sans paramètres : 06:00–22:00 de la configuration' => [[], '23:30', true],
+]);
+
+it('still checks the IP when the whole day is allowed', function () {
+    RegleAlerte::where('code', 'connexion_inhabituelle')->update(['parametres' => json_encode(['debut' => '07:00', 'fin' => '07:00', 'historique_jours' => 90])]);
+    $user = userWithRole(Role::Praticien);
+    ($this->connexionPassee)($user, 10, '10.0.0.1');
+    ($this->seConnecter)($user, '03:00', '198.51.100.20');
+
+    expect(($this->analyser)())->toBe(1)
+        ->and(Alerte::sole()->details)->toMatchArray(['motifs' => ['ip']]);
+});
+
 it('raises an unusual login alert from an IP unseen for 90 days', function () {
     $user = userWithRole(Role::Administratif);
     ($this->connexionPassee)($user, 30, '10.0.0.1');

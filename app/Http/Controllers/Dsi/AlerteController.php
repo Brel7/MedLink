@@ -45,16 +45,23 @@ class AlerteController extends Controller
         return Inertia::render('dsi/alertes/index', [
             'alertes' => $alertes,
             'filtres' => ['aTraiter' => $aTraiter],
-            'regles' => RegleAlerte::query()->with('modifieePar:id,email')->orderBy('id')->get()->map(fn (RegleAlerte $regle) => [
-                'id' => $regle->id,
-                'code' => $regle->code,
-                'libelle' => $regle->libelle(),
-                'active' => $regle->active,
-                'seuil' => $regle->seuil,
-                'fenetreMinutes' => $regle->seuil !== null ? $regle->fenetre_minutes : null,
-                'modifieeLe' => $regle->updated_by_user_id !== null ? $regle->updated_at->toIso8601String() : null,
-                'modifieePar' => $regle->modifieePar?->email,
-            ]),
+            'regles' => RegleAlerte::query()->with('modifieePar:id,email')->orderBy('id')->get()->map(function (RegleAlerte $regle) {
+                $connexion = $regle->code === RegleAlerte::CONNEXION_INHABITUELLE ? $regle->parametresConnexion() : null;
+
+                return [
+                    'id' => $regle->id,
+                    'code' => $regle->code,
+                    'libelle' => $regle->libelle(),
+                    'active' => $regle->active,
+                    'seuil' => $regle->seuil,
+                    'fenetreMinutes' => $regle->seuil !== null ? $regle->fenetre_minutes : null,
+                    'debut' => $connexion['debut'] ?? null,
+                    'fin' => $connexion['fin'] ?? null,
+                    'historiqueJours' => $connexion['historique_jours'] ?? null,
+                    'modifieeLe' => $regle->updated_by_user_id !== null ? $regle->updated_at->toIso8601String() : null,
+                    'modifieePar' => $regle->modifieePar?->email,
+                ];
+            }),
         ]);
     }
 
@@ -84,16 +91,36 @@ class AlerteController extends Controller
         return back();
     }
 
-    /** Modifie seuil, fenêtre ou activation d'une règle ; l'ancienne et la nouvelle valeur sont journalisées. */
+    /**
+     * Modifie seuil, fenêtre, plage horaire, historique ou activation d'une règle ; l'ancienne et la nouvelle valeur
+     * de chaque champ sont journalisées (les paramètres de `parametres` champ par champ, comme les colonnes).
+     */
     public function updateRule(RegleAlerteRequest $request, RegleAlerte $regle): RedirectResponse
     {
         $modifiee = DB::transaction(function () use ($request, $regle): bool {
             $courante = RegleAlerte::query()->whereKey($regle->id)->lockForUpdate()->firstOrFail();
-            $courante->fill($request->reglage());
+            $reglage = $request->reglage();
+            $parametres = $reglage['parametres'] ?? [];
+            unset($reglage['parametres']);
+
+            $courante->fill($reglage);
             $changes = ModelChanges::of($courante);
+
+            // Comparaison aux valeurs effectives (repli sur la configuration) ; le jsonb ne garde pas l'ordre des clés,
+            // d'où une comparaison clé par clé plutôt que celle du tableau entier.
+            $avant = $courante->parametresConnexion();
+            foreach ($parametres as $cle => $valeur) {
+                if ($avant[$cle] !== $valeur) {
+                    $changes[$cle] = [$avant[$cle], $valeur];
+                }
+            }
 
             if ($changes === []) {
                 return false;
+            }
+
+            if ($parametres !== []) {
+                $courante->parametres = [...$courante->parametres, ...$parametres];
             }
 
             $courante->updated_by_user_id = $request->user()?->id;

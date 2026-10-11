@@ -8,7 +8,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * Réglage d'une règle d'alerte (DSI-03). La logique de détection est dans le code (`App\Alertes`) ;
- * seuil, fenêtre et activation se modifient par le DSI, après ré-authentification, et sont journalisés.
+ * seuil, fenêtre et activation (ou, pour la connexion inhabituelle, plage horaire et jours d'historique, rangés dans
+ * `parametres`) se modifient par le DSI, après ré-authentification, et sont journalisés.
  *
  * @property int $id
  * @property string $code
@@ -50,6 +51,24 @@ class RegleAlerte extends Model
             self::CONNEXION_INHABITUELLE => 'Connexion inhabituelle',
             default => $code,
         };
+    }
+
+    /**
+     * Plage horaire (heures de Tunis, `H:i`) et jours d'historique des adresses IP de la connexion inhabituelle,
+     * tels que la détection les applique : valeurs de la règle, ou de la configuration si elles manquent.
+     *
+     * @return array{debut: string, fin: string, historique_jours: int}
+     */
+    public function parametresConnexion(): array
+    {
+        $parametres = $this->parametres;
+        $defaut = (array) config('medlink.alertes.connexion_inhabituelle');
+
+        return [
+            'debut' => (string) ($parametres['debut'] ?? $defaut['debut']),
+            'fin' => (string) ($parametres['fin'] ?? $defaut['fin']),
+            'historique_jours' => (int) ($parametres['historique_jours'] ?? $defaut['historique_jours']),
+        ];
     }
 
     public function libelle(): string

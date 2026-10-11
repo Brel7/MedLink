@@ -27,6 +27,9 @@ type Regle = {
     active: boolean;
     seuil: number | null;
     fenetreMinutes: number | null;
+    debut: string | null;
+    fin: string | null;
+    historiqueJours: number | null;
     modifieeLe: string | null;
     modifieePar: string | null;
 };
@@ -297,6 +300,91 @@ export default function AlertesIndex({ alertes, filtres, regles }: Props) {
                                                             }
                                                         />
                                                     </div>
+                                                </>
+                                            )}
+                                            {regle.debut !== null && (
+                                                <>
+                                                    <div className="grid gap-2">
+                                                        <Label
+                                                            htmlFor={`debut-${regle.id}`}
+                                                        >
+                                                            Heure de début
+                                                        </Label>
+                                                        <Input
+                                                            id={`debut-${regle.id}`}
+                                                            name="debut"
+                                                            type="time"
+                                                            defaultValue={
+                                                                regle.debut
+                                                            }
+                                                            aria-describedby={`plage-${regle.id}`}
+                                                            className="w-32"
+                                                        />
+                                                        <InputError
+                                                            message={
+                                                                errors.debut
+                                                            }
+                                                        />
+                                                    </div>
+                                                    <div className="grid gap-2">
+                                                        <Label
+                                                            htmlFor={`fin-${regle.id}`}
+                                                        >
+                                                            Heure de fin
+                                                        </Label>
+                                                        <Input
+                                                            id={`fin-${regle.id}`}
+                                                            name="fin"
+                                                            type="time"
+                                                            defaultValue={
+                                                                regle.fin ??
+                                                                undefined
+                                                            }
+                                                            aria-describedby={`plage-${regle.id}`}
+                                                            className="w-32"
+                                                        />
+                                                        <InputError
+                                                            message={errors.fin}
+                                                        />
+                                                    </div>
+                                                    <div className="grid gap-2">
+                                                        <Label
+                                                            htmlFor={`historique-${regle.id}`}
+                                                        >
+                                                            Historique IP
+                                                            (jours)
+                                                        </Label>
+                                                        <Input
+                                                            id={`historique-${regle.id}`}
+                                                            name="historique_jours"
+                                                            type="number"
+                                                            min={1}
+                                                            max={365}
+                                                            defaultValue={
+                                                                regle.historiqueJours ??
+                                                                undefined
+                                                            }
+                                                            className="w-28"
+                                                        />
+                                                        <InputError
+                                                            message={
+                                                                errors.historique_jours
+                                                            }
+                                                        />
+                                                    </div>
+                                                    <p
+                                                        id={`plage-${regle.id}`}
+                                                        className="order-last w-full text-sm text-muted-foreground"
+                                                    >
+                                                        Plage normale de
+                                                        connexion, heure de
+                                                        Tunis. Une fin avant le
+                                                        début traverse minuit ;
+                                                        un début égal à la fin
+                                                        couvre toute la journée
+                                                        (seule l’adresse IP est
+                                                        alors jugée).
+                                                    </p>
                                                 </>
                                             )}
                                             <div className="grid gap-2">
