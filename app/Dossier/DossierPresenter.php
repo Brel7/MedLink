@@ -66,6 +66,8 @@ class DossierPresenter
                     'date' => $document->created_at?->setTimezone($timezone)->toIso8601String(),
                     'auteur' => $document->praticien->user->name,
                     'actions' => $document->praticien_id === $lecteur->id,
+                    // Le lecteur est en relation avec le patient : il peut retirer tout document publié (R16).
+                    'retirable' => $document->estPublie(),
                 ])
                 ->values(),
         ];

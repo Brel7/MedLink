@@ -46,7 +46,8 @@ it('is idempotent', function () {
     $this->seed(DatabaseSeeder::class);
     $this->seed(DatabaseSeeder::class);
 
-    expect(User::count())->toBe(8);
+    // Huit comptes de démonstration, plus le personnel sans rôle du back-office.
+    expect(User::count())->toBe(9);
 });
 
 it('refuses to seed demo accounts in production', function () {

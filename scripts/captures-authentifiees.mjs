@@ -1,10 +1,12 @@
 // Captures d’écran authentifiées via le Chrome DevTools Protocol. À lancer sous Windows (Node 22 + Chrome) :
 //   node scripts/captures-authentifiees.mjs <dossier-de-sortie> <série>
 //   séries : socle, referentiel, disponibilites, agenda, rendez-vous-a, rendez-vous-b, rendez-vous-c,
-//   rendez-vous-deplacement, listes-sombres, dossier-a, dossier-b, dossier-c
+//   rendez-vous-deplacement, listes-sombres, dossier-a, dossier-b, dossier-c,
+//   back-office-a, back-office-b, back-office-c, back-office-d
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -34,7 +36,8 @@ function totp(secret) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function session(name, port, scenario, scheme = 'light') {
-    const profile = join(OUT, `.profile-${name}`);
+    // Profil Chrome dans le dossier temporaire local : rapide, et jamais laissé dans le dossier des captures.
+    const profile = join(tmpdir(), `medlink-captures-${name}`);
     const chrome = spawn(CHROME, [
         '--headless=new',
         '--disable-gpu',
@@ -119,6 +122,33 @@ async function session(name, port, scenario, scheme = 'light') {
             writeFileSync(join(OUT, file), Buffer.from(data, 'base64'));
             console.log(`  ✓ ${file}  (${await page.url()})`);
         },
+        /** Capture de la page entière (hauteur du document), puis retour à la fenêtre de 1440 × 900. */
+        async shotFull(file) {
+            const hauteur = await page.eval(
+                'Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)',
+            );
+            await send('Emulation.setDeviceMetricsOverride', {
+                width: 1440,
+                height: Math.min(Math.max(900, hauteur), 4000),
+                deviceScaleFactor: 1,
+                mobile: false,
+            });
+            await sleep(1500);
+            await page.shot(file);
+            await send('Emulation.setDeviceMetricsOverride', {
+                width: 1440,
+                height: 900,
+                deviceScaleFactor: 1,
+                mobile: false,
+            });
+        },
+        /** Remplace le texte d'un secret affiché une fois (mot de passe, code) avant la capture ; `motif` : caractères masqués. */
+        async mask(selector, motif = '.') {
+            await send('Runtime.evaluate', {
+                expression: `(() => { const el = document.querySelector(${JSON.stringify(selector)});
+                if (el) el.textContent = el.textContent.trim().replace(new RegExp(${JSON.stringify(motif)}, 'g'), '•'); })()`,
+            });
+        },
         async eval(expression) {
             return (
                 await send('Runtime.evaluate', {
@@ -150,8 +180,16 @@ async function session(name, port, scenario, scheme = 'light') {
                 el.dispatchEvent(new Event('change', { bubbles: true })); })()`,
             });
         },
+        /** Attend qu'un élément soit affiché (premier lancement de Chrome lent sur une machine chargée). */
+        async waitFor(selector, delai = 30000) {
+            for (let t = 0; t < delai; t += 500) {
+                if (await page.eval(`!!document.querySelector(${JSON.stringify(selector)})`)) return;
+                await sleep(500);
+            }
+        },
         async login(email, withTotp = false) {
             await page.go('/login');
+            await page.waitFor('#email');
             await page.fill('#email', email);
             await page.fill('#password', PASSWORD);
             await page.submit();
@@ -638,4 +676,153 @@ if (SET === 'dossier-c') {
         },
         'dark',
     );
+}
+
+/** Attend que la page affiche `chemin` (une validation peut être lente, par exemple la vérification des mots de passe compromis). */
+async function attendre(p, chemin, delai = 45000) {
+    for (let t = 0; t < delai && (await p.url()) !== chemin; t += 1000) {
+        await sleep(1000);
+    }
+}
+
+/** Date du jour à Tunis, au format AAAA-MM-JJ, décalée de `jours`. */
+function dateTunis(jours = 0) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(
+        new Date(Date.now() + jours * 86400000),
+    );
+}
+
+// Sous-projet 5, lot A : comptes du personnel, dossier patient, compte en attente, rôles et ré-authentification.
+// Un compte jetable est créé puis désactivé ; le mot de passe temporaire et le code d'activation sont masqués.
+if (SET === 'back-office-a') {
+    const suffixe = new Date().toISOString().replace(/\D/g, '').slice(4, 14);
+    const email = `agent.capture-${suffixe}@demo.medlink.tn`;
+    const nouveau = 'Agent-Capture-2026!MedLink';
+    let temporaire = '';
+
+    await session('bo-a-administratif', 9360, async (p) => {
+        await p.login('admin.sousse@demo.medlink.tn', true);
+        await p.go('/administratif/comptes');
+        await p.shot('01-comptes.png');
+        await p.go('/administratif/comptes/nouveau');
+        await p.fill('#name', 'Agent Démonstration');
+        await p.fill('#email', email);
+        await p.shot('02-nouveau-compte.png');
+        await p.press('Créer le compte');
+        await sleep(1500);
+        temporaire = await p.eval(
+            `document.querySelector('[aria-label="Mot de passe temporaire"]')?.textContent.trim() ?? ''`,
+        );
+        await p.mask('[aria-label="Mot de passe temporaire"]');
+        await p.shot('03-mot-de-passe-temporaire.png');
+        // Dossier de démonstration ML-900001 : contrôle d'identité si besoin, puis émission d'un code.
+        await p.go('/administratif/dossiers?numero=ML-900001');
+        if (await p.eval(`!!document.querySelector('#identite_controlee')`)) {
+            await p.eval(`document.querySelector('#identite_controlee').click()`);
+            await sleep(500);
+            await p.press('Enregistrer le contrôle');
+        }
+        await p.press('Émettre un code d’activation');
+        await p.eval(
+            `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.includes('Émettre un code'))?.click()`,
+        );
+        await sleep(3500);
+        await p.mask('[aria-label="Code d’activation"]', '[^-]');
+        await p.shot('04-dossier-code-activation.png');
+    });
+
+    await session('bo-a-compte-en-attente', 9361, async (p) => {
+        await p.go('/login');
+        await p.fill('#email', email);
+        await p.fill('#password', temporaire);
+        await p.submit();
+        await p.shot('05-mot-de-passe-a-remplacer.png');
+        await p.fill('#current_password', temporaire);
+        await p.fill('#password', nouveau);
+        await p.fill('#password_confirmation', nouveau);
+        await p.submit();
+        await attendre(p, '/compte-en-attente');
+        await p.shot('06-compte-en-attente.png');
+    });
+
+    await session('bo-a-dsi', 9362, async (p) => {
+        await p.login('dsi@demo.medlink.tn', true);
+        await p.go('/dsi/roles');
+        await p.shot('07-roles-et-acces.png');
+        // Attribuer un rôle sans ré-authentification récente : le DSI est renvoyé vers la saisie du code.
+        await p.eval(`(() => { const li = [...document.querySelectorAll('li')].find((l) => l.textContent.includes(${JSON.stringify(email)}));
+            const select = li.querySelector('select'); select.value = 'praticien';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            [...li.querySelectorAll('button')].find((b) => b.textContent.includes('Attribuer')).click(); })()`);
+        await sleep(3500);
+        await p.shot('08-reauthentification.png');
+    });
+
+    await session('bo-a-desactivation', 9363, async (p) => {
+        await p.login('admin.sousse@demo.medlink.tn', true);
+        await p.go(`/administratif/comptes?recherche=${encodeURIComponent(email)}`);
+        await p.press('Désactiver');
+        await p.eval(
+            `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === 'Désactiver')?.click()`,
+        );
+        await sleep(3500);
+        await p.shot('09-compte-desactive.png');
+    });
+}
+
+// Sous-projet 5, lot B : journal d'audit filtré, alertes et seuils.
+if (SET === 'back-office-b') {
+    await session('bo-b-dsi', 9364, async (p) => {
+        await p.login('dsi@demo.medlink.tn', true);
+        await p.go('/dsi/journal?dossier=ML-000100');
+        await p.shot('01-journal-filtre-dossier.png');
+        await p.go('/dsi/journal?action=role.');
+        await p.shot('02-journal-roles.png');
+        await p.go('/dsi/alertes');
+        // L'alerte de démonstration (24 dossiers en 10 minutes) au centre de la capture.
+        await p.eval(
+            `[...document.querySelectorAll('li')].find((li) => li.textContent.includes('24 dossiers différents'))?.scrollIntoView({ block: 'center' })`,
+        );
+        await sleep(1000);
+        await p.shot('03-alertes.png');
+        await p.eval(
+            `document.querySelector('#regles')?.scrollIntoView({ block: 'start' })`,
+        );
+        await sleep(1000);
+        await p.shot('04-alertes-seuils.png');
+    });
+}
+
+// Sous-projet 5, lot C : tableau de bord de supervision sur les 8 semaines d'activité de démonstration.
+if (SET === 'back-office-c') {
+    const au = dateTunis(-1);
+    const debut = new Date(`${dateTunis(-56)}T12:00:00Z`);
+    debut.setUTCDate(debut.getUTCDate() - ((debut.getUTCDay() + 6) % 7));
+    const du = debut.toISOString().slice(0, 10);
+
+    await session('bo-c-administratif', 9365, async (p) => {
+        await p.login('admin.sousse@demo.medlink.tn', true);
+        await p.go(`/administratif/supervision?du=${du}&au=${au}`);
+        await p.shotFull('01-supervision-activite.png');
+        const sousse = await p.eval(
+            `[...document.querySelectorAll('#clinique option')].find((o) => o.textContent.includes('Sousse'))?.value`,
+        );
+        await p.go(
+            `/administratif/supervision?du=${du}&au=${au}&clinique=${sousse}`,
+        );
+        await p.shotFull('02-supervision-sousse.png');
+    });
+}
+
+// Sous-projet 5, lot D : bandeau de maintenance, page Maintenance, état du système (après supervision:verifier).
+if (SET === 'back-office-d') {
+    await session('bo-d-dsi', 9366, async (p) => {
+        await p.go('/login');
+        await p.shot('01-bandeau-maintenance-connexion.png');
+        await p.login('dsi@demo.medlink.tn', true);
+        await p.go('/dsi/maintenance');
+        await p.shotFull('02-maintenance.png');
+        await p.go('/dsi/etat-systeme');
+        await p.shotFull('03-etat-systeme.png');
+    });
 }

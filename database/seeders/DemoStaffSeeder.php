@@ -65,6 +65,7 @@ class DemoStaffSeeder extends Seeder
             'user_id' => User::where('email', 'patient@demo.medlink.tn')->value('id'),
             'consent_at' => now(),
             'consent_version' => config('medlink.consent_version'),
+            'identite_controlee_le' => now(),
         ]);
     }
 

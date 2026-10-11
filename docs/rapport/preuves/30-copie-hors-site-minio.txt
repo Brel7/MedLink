@@ -1,0 +1,81 @@
+Stockage hors site : compartiment MinIO « medlink-sauvegardes » ; dernière sauvegarde : medlink-20261011-082839.tar.age
+
+
+### Vérification de la copie par l'application : php artisan sauvegardes:verifier
+
+  Copie hors site de medlink-20261011-082839.tar.age vérifiée.
+  (l'objet distant est relu avec le compte de l'application et son SHA-256 comparé à celui de l'archive)
+
+### Compte de l'application : liste du compartiment
+
+  [2026-10-10 22:12:07 UTC] 150KiB STANDARD medlink-20261010-221201.tar.age
+  [2026-10-11 01:27:28 UTC] 160KiB STANDARD medlink-20261011-012724.tar.age
+  [2026-10-11 08:28:57 UTC] 160KiB STANDARD medlink-20261011-082839.tar.age
+  [2026-10-11 09:20:28 UTC]     0B tests/
+
+### Compte de l'application : dépôt et relecture d'un objet de test
+
+  mc cp preuve.txt → déposé
+  mc cat preuve-droits.txt → Objet de test, version 1
+
+### Compte de l'application : suppression de l'objet de test
+
+  mc: <ERROR> Failed to remove `app/medlink-sauvegardes/preuve-droits.txt`. Access Denied.
+  (code de sortie : 1)
+
+### Compte de l'application : suppression de la sauvegarde medlink-20261011-082839.tar.age
+
+  mc: <ERROR> Failed to remove `app/medlink-sauvegardes/medlink-20261011-082839.tar.age`. Access Denied.
+  (code de sortie : 1)
+
+### La sauvegarde est toujours là
+
+  Name      : medlink-20261011-082839.tar.age
+  Date      : 2026-10-11 08:28:57 UTC
+  Size      : 160 KiB
+  ETag      : 4f3b0378ca5e356b0b116156b3e81d56
+
+### Réécriture de l'objet de test par le compte de l'application : la version précédente est gardée
+
+  mc pipe preuve-droits.txt → réécrit
+  [2026-10-11 09:20:30 UTC]    25B STANDARD 89f8a47d-fc9b-4fda-b1b1-c44888e42841 v2 PUT preuve-droits.txt
+  [2026-10-11 09:20:28 UTC]    25B STANDARD b1b6e05b-ff55-4390-a913-01d5e9452a0d v1 PUT preuve-droits.txt
+
+### Réglages du compartiment (compte d'administration)
+
+  admin/medlink-sauvegardes versioning is enabled
+  ┌───────────────────────────────────────────────────────────────────────────────────────┐
+  │ Expiration for latest version (Expiration)                                            │
+  ├──────────────────────┬─────────┬────────┬──────┬────────────────┬─────────────────────┤
+  │ ID                   │ STATUS  │ PREFIX │ TAGS │ DAYS TO EXPIRE │ EXPIRE DELETEMARKER │
+  ├──────────────────────┼─────────┼────────┼──────┼────────────────┼─────────────────────┤
+  │ sauvegardes-35-jours │ Enabled │ -      │ -    │             35 │ false               │
+  │ tests-1-jour         │ Enabled │ tests/ │ -    │              1 │ false               │
+  └──────────────────────┴─────────┴────────┴──────┴────────────────┴─────────────────────┘
+  ┌─────────────────────────────────────────────────────────────────────────────────┐
+  │ Expiration for older versions (NoncurrentVersionExpiration)                     │
+  ├──────────────────────┬─────────┬────────┬──────┬────────────────┬───────────────┤
+  │ ID                   │ STATUS  │ PREFIX │ TAGS │ DAYS TO EXPIRE │ KEEP VERSIONS │
+  ├──────────────────────┼─────────┼────────┼──────┼────────────────┼───────────────┤
+  │ sauvegardes-35-jours │ Enabled │ -      │ -    │             35 │             0 │
+  │ tests-1-jour         │ Enabled │ tests/ │ -    │              1 │             0 │
+  └──────────────────────┴─────────┴────────┴──────┴────────────────┴───────────────┘
+
+### Politique du compte de l'application (medlink-sauvegardes)
+
+  Allow : s3:GetObject, s3:PutObject
+  Allow : s3:GetBucketLocation, s3:ListBucket
+  Aucune action de suppression (s3:DeleteObject) : ✓
+
+### Identifiants administrateur de MinIO : absents du conteneur de l'application
+
+  Variables MINIO_ROOT*, secrets /run/secrets/minio*, lignes MINIO_ROOT du .env : 0 trouvé(s) ✓
+  (ils sont des secrets Docker Compose, ~/.medlink/minio-root-*, remis aux seuls conteneurs minio et minio-init)
+
+Nettoyage : objet de test supprimé avec ses versions par le compte d'administration (code 0).
+
+### Lecture
+
+Le compte utilisé par l'application dépose et relit les sauvegardes, mais ne peut pas les supprimer, et l'application
+ne détient pas les identifiants administrateur de MinIO : un serveur compromis ne peut pas effacer la copie hors site (SEC-11). Le compartiment est versionné : une réécriture garde la
+version précédente. La rétention (35 jours) est appliquée par MinIO lui-même, pas par l'application.

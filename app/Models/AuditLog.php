@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Audit\AuditResult;
+use Database\Factories\AuditLogFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -25,6 +27,9 @@ use LogicException;
  */
 class AuditLog extends Model
 {
+    /** @use HasFactory<AuditLogFactory> */
+    use HasFactory;
+
     public const UPDATED_AT = null;
 
     protected $fillable = [

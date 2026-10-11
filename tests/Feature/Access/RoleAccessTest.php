@@ -49,8 +49,8 @@ it('greets the user by full name, titles included', function () {
         ->assertInertia(fn (Assert $page) => $page->where('displayName', 'Dr Mehdi Ben Ali'));
 });
 
-it('forbids a user without any role', function () {
-    $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertForbidden();
+it('sends a user without any role to the pending page', function () {
+    $this->actingAs(User::factory()->create())->get(route('dashboard'))->assertRedirect(route('compte.en-attente'));
 });
 
 it('shares only the needed user fields with the browser', function () {

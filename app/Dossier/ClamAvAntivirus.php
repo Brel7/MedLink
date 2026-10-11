@@ -58,4 +58,25 @@ class ClamAvAntivirus implements Antivirus
             throw new AntivirusIndisponible('envoi à clamd interrompu');
         }
     }
+
+    /** Commande PING de clamd : « PONG » attendu dans le délai, sinon le service est considéré arrêté. */
+    public function disponible(): bool
+    {
+        $flux = @stream_socket_client("tcp://{$this->hote}:{$this->port}", $errno, $errstr, $this->delaiSecondes);
+        if ($flux === false) {
+            return false;
+        }
+
+        try {
+            stream_set_timeout($flux, $this->delaiSecondes);
+            if (@fwrite($flux, "zPING\0") !== 6) {
+                return false;
+            }
+            $reponse = stream_get_contents($flux);
+
+            return ! stream_get_meta_data($flux)['timed_out'] && is_string($reponse) && trim($reponse, "\0\r\n ") === 'PONG';
+        } finally {
+            fclose($flux);
+        }
+    }
 }

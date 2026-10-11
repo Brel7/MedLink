@@ -1,0 +1,55 @@
+DSI (dsi@demo.medlink.tn) : journal d'audit filtré sur le dossier ML-000100 (patient n° 6)
+
+
+### 1. GET /dsi/journal?dossier=ML-000100
+
+  HTTP 200 : 103 entrées ; les 8 plus récentes (heure de Tunis) :
+  10/10 16:26:13  patient@demo.medlink.tn     Document téléchargé                    success  Document #8
+  10/10 16:25:44  patient@demo.medlink.tn     Liste des documents consultée          success  Patient #6
+  10/10 15:46:17  dr.benali@demo.medlink.tn   Historique d’un compte rendu consulté  success  CompteRendu #3
+  10/10 15:46:17  dr.benali@demo.medlink.tn   Compte rendu consulté                  success  CompteRendu #3
+  10/10 15:46:16  dr.benali@demo.medlink.tn   Compte rendu créé                      success  CompteRendu #3
+  10/10 15:46:09  dr.benali@demo.medlink.tn   Dossier médical consulté               success  Patient #6
+  10/10 15:45:00  patient@demo.medlink.tn     Liste des documents consultée          success  Patient #6
+  10/10 15:44:42  patient@demo.medlink.tn     Liste des documents consultée          success  Patient #6
+  Même sélection en SQL : 103 lignes → identique ✓
+
+### 2. Filtre combiné : dossier et domaine « Documents »
+
+  HTTP 200 : 52 entrées ; actions présentes : document.downloaded, document.integrity_failed, document.published, document.rejected, document.uploaded, document.virus_detected, document.withdrawn, documents.listed
+
+### 3. Numéro de dossier inconnu : liste vide, sans erreur
+
+  GET /dsi/journal?dossier=ML-999999 → HTTP 200, 0 entrée
+
+### 4. Chaque consultation du journal est elle-même journalisée (audit.viewed)
+
+  heure   |        email        |    action    |                     filtres                     | resultats 
+----------+---------------------+--------------+-------------------------------------------------+-----------
+ 09:19:49 | dsi@demo.medlink.tn | audit.viewed | {"dossier": "ML-000100"}                        | 103
+ 09:19:51 | dsi@demo.medlink.tn | audit.viewed | {"action": "document.", "dossier": "ML-000100"} | 52
+ 09:19:52 | dsi@demo.medlink.tn | audit.viewed | {"dossier": "ML-999999"}                        | 0
+(3 rows)
+
+### 5. Aucune route d'écriture sur le journal
+
+  Route déclarée : GET|HEAD /dsi/journal (dsi.journal.index)
+  POST   /dsi/journal → HTTP 405  REFUS (405 : méthode non autorisée)
+  PUT    /dsi/journal → HTTP 405  REFUS (405 : méthode non autorisée)
+  PATCH  /dsi/journal → HTTP 405  REFUS (405 : méthode non autorisée)
+  DELETE /dsi/journal → HTTP 405  REFUS (405 : méthode non autorisée)
+  En base, un déclencheur refuse en plus UPDATE, DELETE et TRUNCATE sur audit_logs (preuve 04).
+
+### 6. Le personnel administratif n'y a pas accès
+
+  admin.sousse : GET /dsi/journal?dossier=ML-000100 → HTTP 403  REFUS (403)
+  heure   |            compte            |    action     | result |                             contexte                             
+----------+------------------------------+---------------+--------+------------------------------------------------------------------
+ 09:20:10 | admin.sousse@demo.medlink.tn | access.denied | denied | {"path": "dsi/journal", "route": "dsi.journal.index", "method": 
+(1 row)
+
+### Lecture
+
+Le DSI retrouve tout ce qui concerne un dossier (sujet de la ligne ou patient cité dans le contexte), filtré aussi par
+domaine, compte, résultat ou période (DSI-02). La consultation est en lecture seule : aucune route n'écrit dans le
+journal, et chaque consultation y laisse elle-même une trace avec ses filtres (A09). Les autres rôles sont refusés.

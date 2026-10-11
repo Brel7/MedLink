@@ -19,7 +19,10 @@ export type DocumentDossier = {
     etat: EtatDocument;
     date: string | null;
     auteur: string;
+    /** Publier un document déposé : réservé à l'auteur. */
     actions: boolean;
+    /** Retirer un document publié : tout praticien en relation avec le patient. */
+    retirable: boolean;
 };
 
 export type CompteRenduResume = {

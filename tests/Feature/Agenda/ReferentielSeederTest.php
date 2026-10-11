@@ -116,3 +116,20 @@ it('grants medical record permissions to practitioners and patients only', funct
         ->and($dsi->can('dossier.access-own'))->toBeFalse()
         ->and($dsi->can('documents.view-own'))->toBeFalse();
 });
+
+it('grants back-office permissions to the administratif and the DSI only', function () {
+    $this->seed(DatabaseSeeder::class);
+
+    $parRole = [
+        'administratif' => ['comptes.manage', 'dossiers-patients.manage', 'statistiques.view'],
+        'dsi' => ['roles.manage', 'audit.view', 'alertes.manage', 'maintenance.manage', 'supervision.view'],
+    ];
+    $toutes = array_merge(...array_values($parRole));
+
+    foreach (Role::cases() as $role) {
+        $compte = userWithRole($role);
+        foreach ($toutes as $permission) {
+            expect($compte->can($permission))->toBe(in_array($permission, $parRole[$role->value] ?? [], true), "{$role->value} / {$permission}");
+        }
+    }
+});

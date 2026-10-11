@@ -1,0 +1,57 @@
+Personnel administratif (admin.sousse) : création du compte « Agent Preuve » <agent.preuve-1011101725@demo.medlink.tn>
+
+
+### 1. Réponse à la création : le mot de passe temporaire est affiché une seule fois
+
+  POST /administratif/comptes → HTTP 200, page « administratif/comptes/mot-de-passe »
+  Mot de passe affiché : ••••••••••••••••  (masqué ici ; 16 caractères)
+  Il contient : majuscule ✓, minuscule ✓, chiffre ✓, symbole ✓
+  Cache-Control: no-store, private  (la page n'est pas gardée par le navigateur)
+
+### 2. En base : compte sans rôle, mot de passe haché avec Argon2id
+
+ id | status | changement_impose |         password_en_base         | roles 
+----+--------+-------------------+----------------------------------+-------
+ 19 | active | t                 | $argon2id$v=19$m=65536,t=4,p=1$… |     0
+(1 row)
+
+### 3. Le mot de passe en clair n'est conservé nulle part
+
+  Contexte du journal d'audit (audit_logs.context)   : 0 occurrence  ✓
+  Base entière (pg_dump --data-only)                 : 0 occurrence  ✓
+  Sessions en base (contenu décodé)                  : 0 occurrence  ✓
+     action      | result  |     context     
+-----------------+---------+-----------------
+ account.created | success | {"user_id": 19}
+(1 row)
+
+### 4. Recharger la page ne réaffiche pas le mot de passe
+
+  GET /administratif/comptes (adresse de la page)    → HTTP 200, page « administratif/comptes/index », mot de passe dans la réponse : non ✓
+  GET /administratif/comptes/19/mot-de-passe → HTTP 302 vers /administratif/comptes, mot de passe dans la réponse : non ✓
+
+### 5. Première connexion du nouveau compte
+
+  Connexion avec le mot de passe temporaire → /securite/mot-de-passe-obligatoire  (remplacement imposé)
+  Nouveau mot de passe enregistré           → /compte-en-attente  (page « security/compte-en-attente »)
+  /administratif → /compte-en-attente
+  /praticien → /compte-en-attente
+  /dsi → /compte-en-attente
+  /patient → /compte-en-attente
+
+### Journal d'audit
+
+  heure   |                 compte                  |          action          | result  |             contexte             
+----------+-----------------------------------------+--------------------------+---------+----------------------------------
+ 09:17:33 | admin.sousse@demo.medlink.tn            | account.created          | success | {"user_id": 19}
+ 09:17:40 | agent.preuve-1011101725@demo.medlink.tn | auth.login               | success | []
+ 09:17:44 | agent.preuve-1011101725@demo.medlink.tn | account.password_changed | success | {"reason": "temporary_password"}
+(3 rows)
+Nettoyage : compte désactivé par l'administratif (statut « disabled »), jamais supprimé (RG-07).
+
+### Lecture
+
+Un compte du personnel naît sans rôle : tant que le DSI ne lui en a pas attribué un, il n'ouvre que la page d'attente
+et ses propres paramètres (ADM-02, A01). Le mot de passe temporaire n'existe en clair que dans la réponse à la création,
+jamais en cache : haché en Argon2id, absent du journal, des sessions et de la base, il n'est plus jamais réaffiché.
+Il doit être remplacé à la première connexion (A07).

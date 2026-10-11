@@ -39,6 +39,11 @@ class FauxAntivirus implements Antivirus
         };
     }
 
+    public function disponible(): bool
+    {
+        return $this->mode !== 'indisponible';
+    }
+
     /** @return list<string> */
     public function analyses(): array
     {

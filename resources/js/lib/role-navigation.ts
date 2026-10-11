@@ -1,12 +1,21 @@
 import type { LucideIcon } from 'lucide-react';
 import { index as referentielCliniques } from '@/routes/administratif/referentiel/cliniques';
 import { show as agendasAdministratif } from '@/routes/administratif/agendas';
+import { index as comptesAdministratif } from '@/routes/administratif/comptes';
+import { index as dossiersAdministratif } from '@/routes/administratif/dossiers';
 import { index as rendezVousAdministratif } from '@/routes/administratif/rendez-vous';
+import { index as supervisionAdministratif } from '@/routes/administratif/supervision';
 import { agenda as agendaPraticien } from '@/routes/praticien';
 import { index as patientsPraticien } from '@/routes/praticien/patients';
 import { index as documentsPatient } from '@/routes/patient/documents';
 import { index as rendezVousPatient } from '@/routes/patient/rendez-vous';
+import { index as alertesDsi } from '@/routes/dsi/alertes';
+import { index as journalDsi } from '@/routes/dsi/journal';
+import { index as etatSystemeDsi } from '@/routes/dsi/etat-systeme';
+import { index as maintenanceDsi } from '@/routes/dsi/maintenance';
+import { index as rolesDsi } from '@/routes/dsi/roles';
 import {
+    Activity,
     CalendarClock,
     CalendarDays,
     ClipboardList,
@@ -19,6 +28,7 @@ import {
     ShieldCheck,
     Stethoscope,
     Users,
+    Wrench,
 } from 'lucide-react';
 
 export type RoleName = 'patient' | 'praticien' | 'administratif' | 'dsi';
@@ -80,8 +90,16 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
         {
             title: 'Comptes',
             description:
-                'Créer les dossiers, remettre les codes d’activation, désactiver un compte.',
+                'Créer les comptes du personnel, désactiver un compte, émettre un mot de passe temporaire.',
             icon: Users,
+            href: comptesAdministratif.url(),
+        },
+        {
+            title: 'Dossiers patients',
+            description:
+                'Créer un dossier après contrôle de la pièce d’identité, remettre un code d’activation.',
+            icon: FolderHeart,
+            href: dossiersAdministratif.url(),
         },
         {
             title: 'Rendez-vous',
@@ -108,6 +126,7 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Activité des trois cliniques, sans aucun contenu médical.',
             icon: LineChart,
+            href: supervisionAdministratif.url(),
         },
     ],
     dsi: [
@@ -116,18 +135,35 @@ export const roleModules: Record<RoleName, RoleModule[]> = {
             description:
                 'Attribuer les rôles et réinitialiser le second facteur.',
             icon: KeyRound,
+            href: rolesDsi.url(),
         },
         {
             title: 'Journal d’audit',
             description:
                 'Consulter les accès aux dossiers et les événements de sécurité.',
             icon: ScrollText,
+            href: journalDsi.url(),
         },
         {
             title: 'Alertes',
             description:
                 'Connexions inhabituelles, consultations en rafale, échecs répétés.',
             icon: ShieldCheck,
+            href: alertesDsi.url(),
+        },
+        {
+            title: 'Maintenance',
+            description:
+                'Annoncer une maintenance au moins 48 h à l’avance, ou l’annuler.',
+            icon: Wrench,
+            href: maintenanceDsi.url(),
+        },
+        {
+            title: 'État du système',
+            description:
+                'Contrôles toutes les 5 minutes, sauvegardes et restauration testée.',
+            icon: Activity,
+            href: etatSystemeDsi.url(),
         },
     ],
 };

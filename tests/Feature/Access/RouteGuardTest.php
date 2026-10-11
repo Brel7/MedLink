@@ -85,3 +85,35 @@ it('keeps the public route list honest', function () {
         expect($names)->toContain($name);
     }
 });
+
+it('requires a back-office limiter on every admin and DSI write', function () {
+    $ecritures = applicationRoutes()
+        ->filter(fn ($route) => preg_match('/^(administratif\.comptes\.|administratif\.dossiers\.|dsi\.)/', (string) $route->getName()) === 1)
+        ->filter(fn ($route) => array_intersect($route->methods(), ['POST', 'PUT', 'PATCH', 'DELETE']) !== []);
+
+    $sansLimiteur = $ecritures
+        ->reject(fn ($route) => array_intersect(['throttle:administration', 'throttle:reauth', 'throttle:exports'], $route->gatherMiddleware()) !== [])
+        ->map(fn ($route) => implode('|', $route->methods()).' '.$route->uri())
+        ->values()
+        ->all();
+
+    expect($ecritures)->not->toBeEmpty()
+        ->and($sansLimiteur)->toBe([]);
+});
+
+// Tout identifiant de route est contraint : une valeur hors format répond 404 sans atteindre la base.
+it('constrains every route parameter', function () {
+    // Paramètres non numériques des paquets d'authentification, contrôlés par eux-mêmes ; le lien de
+    // vérification d'email de Fortify est déclaré avant les contraintes globales, mais il est signé.
+    $exemptes = ['token', 'hash', 'path'];
+
+    $libres = applicationRoutes()
+        ->reject(fn ($route) => $route->getName() === 'verification.verify')
+        ->flatMap(fn ($route) => collect($route->parameterNames())
+            ->reject(fn (string $nom) => in_array($nom, $exemptes, true) || isset($route->wheres[$nom]))
+            ->map(fn (string $nom) => $route->uri()." {{$nom}}"))
+        ->values()
+        ->all();
+
+    expect($libres)->toBe([]);
+});

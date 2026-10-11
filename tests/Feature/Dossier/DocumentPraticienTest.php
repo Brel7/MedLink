@@ -13,6 +13,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\FauxAntivirus;
 
 /** PRA-06, R6 : le praticien dépose, publie, retire et télécharge ; le patient est prévenu sans titre. */
@@ -100,14 +101,47 @@ it('cannot withdraw a document that was never published', function () {
     $this->actingAs($this->medecin)->post(route('praticien.documents.withdraw', $document))->assertForbidden();
 });
 
-it('lets only the author publish or withdraw', function () {
+it('lets only the author publish', function () {
     $document = ($this->document)();
 
     $this->actingAs($this->confrere)->post(route('praticien.documents.publish', $document))->assertForbidden();
+
+    expect($document->fresh()->publie_le)->toBeNull();
+});
+
+// SP5 R16 : un document publié par erreur doit pouvoir être retiré même en l'absence de son auteur.
+it('lets a colleague in relation withdraw a published document, logged with who did it', function () {
+    $document = ($this->document)();
     $this->actingAs($this->medecin)->post(route('praticien.documents.publish', $document));
-    $this->actingAs($this->confrere)->post(route('praticien.documents.withdraw', $document))->assertForbidden();
+
+    $this->actingAs($this->confrere)->post(route('praticien.documents.withdraw', $document))->assertRedirect();
+
+    $document->refresh();
+    $journal = AuditLog::where('action', 'document.withdrawn')->sole();
+    expect($document->retire_le)->not->toBeNull()
+        ->and($document->retire_par_user_id)->toBe($this->confrere->id)
+        ->and($journal->user_id)->toBe($this->confrere->id)
+        ->and($journal->context)->toMatchArray(['document_id' => $document->id, 'praticien_id' => $this->medecin->praticien->id, 'retire_par_auteur' => false]);
+});
+
+it('still refuses to withdraw for a practitioner without relation', function () {
+    $document = ($this->document)();
+    $this->actingAs($this->medecin)->post(route('praticien.documents.publish', $document));
+    $etranger = praticienWithFiche(['Tunis'], 'Dermatologie');
+
+    $this->actingAs($etranger)->post(route('praticien.documents.withdraw', $document))->assertForbidden();
 
     expect($document->fresh()->retire_le)->toBeNull();
+});
+
+it('offers the withdraw action to every practitioner in relation, publishing to the author only', function () {
+    $document = ($this->document)();
+    $this->actingAs($this->medecin)->post(route('praticien.documents.publish', $document));
+
+    $this->actingAs($this->confrere)->get(route('praticien.patients.show', $this->patient))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('documents.0.actions', false)
+            ->where('documents.0.retirable', true));
 });
 
 it('lets a colleague in relation download, but not a practitioner without relation', function () {

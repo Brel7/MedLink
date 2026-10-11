@@ -4,10 +4,12 @@ use App\Audit\AuditResult;
 use App\Http\Middleware\EnforceMfaPolicy;
 use App\Http\Middleware\EnforceSessionLifetime;
 use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\EnsureHasRole;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureTwoFactorChallengeValid;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RequireTotpReauth;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ThrottleSensitiveFlows;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -36,6 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
+            'reauth.totp' => RequireTotpReauth::class,
         ]);
 
         // Garde-fous appliqués à toutes les requêtes web, y compris les routes de Fortify.
@@ -45,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureTwoFactorChallengeValid::class,
             ThrottleSensitiveFlows::class,
             EnsurePasswordChanged::class,
+            EnsureHasRole::class,
             EnforceMfaPolicy::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
@@ -77,7 +81,7 @@ return Application::configure(basePath: dirname(__DIR__))
             $status = $response->getStatusCode();
 
             if (config('app.debug') || $request->expectsJson()
-                || ! in_array($status, [403, 404, 419, 422, 429, 500, 503], true)) {
+                || ! in_array($status, [403, 404, 413, 419, 422, 429, 500, 503], true)) {
                 return $response;
             }
 

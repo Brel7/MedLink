@@ -29,6 +29,12 @@ class IssueActivationCode extends Command
             return self::FAILURE;
         }
 
+        if ($patient->identite_controlee_le === null) {
+            $this->error("L'identité du dossier {$recordNumber} n'a pas été contrôlée sur pièce : enregistrez le contrôle depuis l'écran « Dossiers patients » avant d'émettre un code.");
+
+            return self::FAILURE;
+        }
+
         $code = $issuer->issue($patient);
 
         $this->info("Code d'activation pour {$recordNumber} : {$code}");

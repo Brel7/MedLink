@@ -8,7 +8,8 @@ use App\Models\User;
 
 /**
  * Documents du dossier (PRA-06) : tout praticien en relation avec le patient les consulte ; seul
- * l'auteur, toujours en relation, publie un document déposé ou retire un document publié.
+ * l'auteur, toujours en relation, publie un document déposé. Tout praticien en relation retire un
+ * document publié (SP5 R16) : une erreur se corrige même en l'absence de l'auteur, et le journal dit qui.
  */
 class DocumentPolicy
 {
@@ -30,7 +31,7 @@ class DocumentPolicy
 
     public function withdraw(User $user, Document $document): bool
     {
-        return $this->auteur($user, $document) && $document->estPublie();
+        return $this->view($user, $document) && $document->estPublie();
     }
 
     private function auteur(User $user, Document $document): bool

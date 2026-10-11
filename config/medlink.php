@@ -26,4 +26,40 @@ return [
     ],
 
     'rendez_vous' => ['annulation_heures' => 24, 'max_futurs' => 5, 'delai_minimum_minutes' => 60, 'rappel_heures' => 24],
+
+    // Back-office (ADM-02, DSI-01) : fenêtre de ré-authentification TOTP du DSI, longueur du mot de passe temporaire.
+    'administration' => ['reauth_minutes' => 5, 'mot_de_passe_temporaire' => 16],
+
+    // Alertes (DSI-03) : valeurs initiales des seuils, modifiables ensuite par le DSI (table regles_alerte).
+    'alertes' => [
+        'analyse_minutes' => 5,
+        'rafale_dossiers' => ['seuil' => 20, 'fenetre_minutes' => 10],
+        'echecs_connexion' => ['seuil' => 10, 'fenetre_minutes' => 15],
+        'connexion_inhabituelle' => ['debut' => '06:00', 'fin' => '22:00', 'historique_jours' => 90],
+    ],
+
+    // Statistiques (ADM-05, ADM-06) : un agrégat de moins de 5 patients n'est jamais exporté.
+    'statistiques' => ['seuil_anonymat' => 5, 'periode_max_jours' => 366],
+
+    // Maintenance annoncée (SEC-09).
+    'maintenance' => ['preavis_heures' => 48, 'message_max' => 200],
+
+    // Sauvegardes (SEC-11) : chiffrées avec la clé publique age ; la clé privée ne va jamais sur le serveur.
+    'sauvegardes' => [
+        'heure' => '02:00',
+        'verification' => '06:00',
+        'age_max_heures' => 26,
+        'destinataire' => env('MEDLINK_BACKUP_RECIPIENT'),
+        'dossier' => 'sauvegardes',
+        'disque_distant' => 'sauvegardes_distantes',
+    ],
+
+    // Supervision (SEC-09) : contrôles toutes les 5 minutes, email aux DSI au changement d'état seulement.
+    'supervision' => [
+        'planificateur_minutes' => 5,
+        'file_attente_minutes' => 15,
+        'echecs_heures' => 24,
+        'disque_libre_min_pct' => 10,
+        'marge_verification_minutes' => 30,
+    ],
 ];

@@ -14,12 +14,14 @@ use Inertia\Response;
 /** Tableau de bord d'accueil de chaque espace de rôle. */
 class DashboardController extends Controller
 {
-    /** /dashboard renvoie vers l'espace du rôle de l'utilisateur ; sans rôle, refus. */
+    /** /dashboard renvoie vers l'espace du rôle de l'utilisateur ; sans rôle, vers la page d'attente. */
     public function redirect(Request $request): RedirectResponse
     {
         $role = $request->user()?->primaryRole();
 
-        abort_if($role === null, 403);
+        if ($role === null) {
+            return to_route('compte.en-attente');
+        }
 
         return to_route($role->homeRoute());
     }

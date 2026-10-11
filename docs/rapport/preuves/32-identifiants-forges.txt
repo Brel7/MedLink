@@ -1,0 +1,63 @@
+43 routes à paramètre, chacune appelée dans la session de son rôle avec 4 identifiants forgés
+
+Valeurs envoyées à la place de l'identifiant : « abc », « -1 », « 99999999999999999999 », « 1;DROP »
+
+### Statut HTTP obtenu pour chaque valeur
+
+Méthode Route                                                       Rôle                abc         -1  99…9 (20)     1;DROP
+POST    /administratif/comptes/{user}/desactiver                    administratif       404        404        404        404
+POST    /administratif/comptes/{user}/mot-de-passe                  administratif       404        404        404        404
+GET     /administratif/comptes/{user}/mot-de-passe                  administratif       404        404        404        404
+POST    /administratif/comptes/{user}/reactiver                     administratif       404        404        404        404
+GET     /administratif/dossiers/{patient}                           administratif       404        404        404        404
+POST    /administratif/dossiers/{patient}/code                      administratif       404        404        404        404
+GET     /administratif/dossiers/{patient}/code                      administratif       404        404        404        404
+POST    /administratif/dossiers/{patient}/identite                  administratif       404        404        404        404
+PUT     /administratif/referentiel/cliniques/{clinique}             administratif       404        404        404        404
+POST    /administratif/referentiel/cliniques/{clinique}/fermetures  administratif       404        404        404        404
+GET     /administratif/referentiel/cliniques/{clinique}/modifier    administratif       404        404        404        404
+DELETE  /administratif/referentiel/fermetures/{fermeture}           administratif       404        404        404        404
+GET     /administratif/referentiel/praticiens/{user}                administratif       404        404        404        404
+PUT     /administratif/referentiel/praticiens/{user}                administratif       404        404        404        404
+PUT     /administratif/referentiel/specialites/{specialite}         administratif       404        404        404        404
+PUT     /administratif/referentiel/trajets/{trajet}                 administratif       404        404        404        404
+POST    /administratif/rendez-vous/dossiers/{patient}               administratif       404        404        404        404
+GET     /administratif/rendez-vous/dossiers/{patient}/nouveau       administratif       404        404        404        404
+DELETE  /administratif/rendez-vous/{rendezVous}                     administratif       404        404        404        404
+POST    /administratif/rendez-vous/{rendezVous}/deplacer            administratif       404        404        404        404
+PATCH   /dsi/alertes/regles/{regle}                                 dsi                 404        404        404        404
+POST    /dsi/alertes/{alerte}/traiter                               dsi                 404        404        404        404
+POST    /dsi/maintenance/{maintenance}/annuler                      dsi                 404        404        404        404
+POST    /dsi/roles/{user}                                           dsi                 404        404        404        404
+POST    /dsi/roles/{user}/mfa                                       dsi                 404        404        404        404
+POST    /dsi/roles/{user}/retirer                                   dsi                 404        404        404        404
+GET     /patient/documents/{document}/telecharger                   patient             404        404        404        404
+DELETE  /patient/rendez-vous/{rendezVous}                           patient             404        404        404        404
+DELETE  /praticien/absences/{absence}                               praticien           404        404        404        404
+GET     /praticien/comptes-rendus/{compteRendu}                     praticien           404        404        404        404
+POST    /praticien/comptes-rendus/{compteRendu}/versions            praticien           404        404        404        404
+PUT     /praticien/disponibilites/{disponibilite}                   praticien           404        404        404        404
+DELETE  /praticien/disponibilites/{disponibilite}                   praticien           404        404        404        404
+POST    /praticien/documents/{document}/publier                     praticien           404        404        404        404
+POST    /praticien/documents/{document}/retirer                     praticien           404        404        404        404
+GET     /praticien/documents/{document}/telecharger                 praticien           404        404        404        404
+GET     /praticien/patients/{patient}                               praticien           404        404        404        404
+POST    /praticien/patients/{patient}/comptes-rendus                praticien           404        404        404        404
+POST    /praticien/patients/{patient}/documents                     praticien           404        404        404        404
+GET     /praticien/rendez-vous/{rendezVous}                         praticien           404        404        404        404
+DELETE  /praticien/rendez-vous/{rendezVous}                         praticien           404        404        404        404
+POST    /praticien/rendez-vous/{rendezVous}/deplacer                praticien           404        404        404        404
+POST    /praticien/rendez-vous/{rendezVous}/non-honore              praticien           404        404        404        404
+
+### Bilan par statut
+
+  HTTP 404 : 172 requêtes  ✓
+  HTTP 500 : 0 requête  ✓ aucune
+
+Hors du périmètre : les liens d'authentification à jeton ou à empreinte, protégés par leur signature : /email/verify/{id}/{hash}, /reset-password/{token}, /settings/email/confirm/{hash}.
+
+### Lecture
+
+Tout identifiant de route est contraint globalement à un entier de 1 à 18 chiffres (Route::patterns) : une valeur
+forgée, négative, trop longue ou porteuse de SQL ne correspond à aucune route. La réponse est un 404 avant tout
+contrôleur et toute requête en base : jamais d'erreur 500, ni de fuite d'existence (A01, A03).

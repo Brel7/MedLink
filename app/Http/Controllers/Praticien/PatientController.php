@@ -17,7 +17,11 @@ class PatientController extends Controller
 {
     public function index(Request $request, RelationTherapeutique $relation, DossierPresenter $presenter): Response
     {
-        $fiche = $this->fiche($request);
+        // Praticien dont la fiche n'est pas encore complétée par l'administration : message, pas de 403.
+        $fiche = $request->user()->praticien;
+        if ($fiche === null) {
+            return Inertia::render('praticien/patients/index', ['patients' => [], 'fiche' => false]);
+        }
 
         $patients = $relation->patientsDe($fiche)->get()
             ->map(fn (Patient $patient) => [
@@ -29,7 +33,7 @@ class PatientController extends Controller
             ->sortBy('nom', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();
 
-        return Inertia::render('praticien/patients/index', ['patients' => $patients]);
+        return Inertia::render('praticien/patients/index', ['patients' => $patients, 'fiche' => true]);
     }
 
     public function show(Request $request, Patient $patient, DossierPresenter $presenter): Response

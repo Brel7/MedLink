@@ -10,6 +10,8 @@ Usage (depuis la racine du projet, pile Docker démarrée) :
     python3 scripts/preuves.py
 """
 
+import base64
+import collections
 import datetime
 import html
 import http.cookiejar
@@ -24,6 +26,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs" / "rapport" / "preuves"
@@ -143,6 +146,30 @@ class Browser:
         except urllib.error.HTTPError as e:
             corps = e.read()
             return {"status": e.code, "entetes": dict(e.headers), "corps": corps, "taille": len(corps)}
+
+    def envoyer(self, methode: str, path: str, data: dict | None = None, suivre: bool = True) -> dict:
+        """Requête avec sa vraie méthode HTTP : statut, en-têtes, corps et URL finale (cible de la redirection si
+        `suivre` est faux)."""
+        if not self.xsrf():
+            self.get("/login")
+        gestionnaires: list = [urllib.request.HTTPCookieProcessor(self.jar)]
+        if not suivre:
+            class SansSuivre(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, *args, **kwargs):
+                    return None
+            gestionnaires.append(SansSuivre)
+        corps = urllib.parse.urlencode(data).encode() if data is not None else None
+        entetes = {"X-XSRF-TOKEN": self.xsrf()}
+        if corps is not None:
+            entetes["Content-Type"] = "application/x-www-form-urlencoded"
+        requete = urllib.request.Request(BASE + path, data=corps, method=methode, headers=entetes)
+        try:
+            with urllib.request.build_opener(*gestionnaires).open(requete) as r:
+                return {"status": r.status, "entetes": dict(r.headers), "corps": r.read().decode(errors="replace"),
+                        "url": r.geturl().replace(BASE, "")}
+        except urllib.error.HTTPError as e:
+            return {"status": e.code, "entetes": dict(e.headers), "corps": e.read().decode(errors="replace"),
+                    "url": (e.headers.get("Location") or e.geturl()).replace(BASE, "")}
 
     @staticmethod
     def page(body: str) -> dict:
@@ -1111,6 +1138,630 @@ def proof_document_access() -> None:
     save("23-acces-documents", "PAT-08 · RG-06 · A01", "Documents : seul le patient concerné, une fois publiés", lines)
 
 
+# --- Sous-projet 5 : back-office et supervision -------------------------------------------------
+
+TUNIS = ZoneInfo("Africa/Tunis")
+
+
+def confirmer_totp(b: "Browser") -> tuple[str, dict]:
+    """Ré-authentification du DSI (POST /dsi/confirmer). Les comptes de démonstration partagent le même secret et un
+    code déjà utilisé est refusé : le code vient toujours d'une fenêtre de 30 s neuve."""
+    global _derniere_fenetre_totp
+    if _derniere_fenetre_totp >= int(time.time()) // 30:
+        time.sleep(31 - time.time() % 30)
+    code = totp(DEMO_TOTP)
+    reponse = b.envoyer("POST", "/dsi/confirmer", {"code": code}, suivre=False)
+    _derniere_fenetre_totp = int(time.time()) // 30
+    return code, reponse
+
+
+def id_journal() -> int:
+    return int(sql_value("SELECT coalesce(max(id), 0) FROM audit_logs;"))
+
+
+def journal_depuis(depuis: int, condition: str = "true", limite: int = 14) -> str:
+    """Lignes du journal d'audit écrites pendant la preuve (heure UTC)."""
+    return psql("SELECT to_char(a.created_at, 'HH24:MI:SS') AS heure, coalesce(u.email, '(commande)') AS compte, a.action, "
+                "a.result, left(a.context::text, 64) AS contexte FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id "
+                f"WHERE a.id > {depuis} AND ({condition}) ORDER BY a.id LIMIT {limite};")
+
+
+def role_de(user: str) -> str:
+    return sql_value("SELECT coalesce(string_agg(r.name, ','), 'aucun') FROM model_has_roles m "
+                     f"JOIN roles r ON r.id = m.role_id WHERE m.model_id = {user};")
+
+
+def heure_tunis(iso: str) -> str:
+    return datetime.datetime.fromisoformat(iso).astimezone(TUNIS).strftime("%d/%m %H:%M:%S")
+
+
+def noms_patients(dossiers: list[str]) -> list[str]:
+    """Prénoms et noms déchiffrés par l'application, pour vérifier qu'ils n'apparaissent pas ailleurs."""
+    liste = ", ".join(f"'{d}'" for d in dossiers)
+    sortie = tinker(f"echo App\\Models\\Patient::whereIn('record_number', [{liste}])->get()"
+                    "->flatMap(fn ($p) => [$p->first_name, $p->last_name])->implode('|');")
+    return [n for n in sortie.splitlines()[-1].split("|") if n.strip()]
+
+
+def routes_application() -> list[dict]:
+    sortie = run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "route:list", "--json"])
+    return json.loads(sortie[sortie.index("["):])
+
+
+def creer_compte(admin: "Browser", nom: str, email: str) -> tuple[dict, str]:
+    """Création d'un compte du personnel par l'administratif ; renvoie la réponse et l'identifiant du compte."""
+    admin.visit("/administratif/comptes/nouveau")
+    reponse = admin.envoyer("POST", "/administratif/comptes", {"name": nom, "email": email})
+    return reponse, sql_value(f"SELECT id FROM users WHERE email = '{email}';")
+
+
+def proof_account_creation() -> None:
+    suffixe = datetime.datetime.now().strftime("%m%d%H%M%S")
+    email = f"agent.preuve-{suffixe}@demo.medlink.tn"
+    nouveau_mdp = "Agent-MedLink-2026!Preuve"
+    depuis = id_journal()
+    admin = staff("admin.sousse@demo.medlink.tn")
+    reponse, compte = creer_compte(admin, "Agent Preuve", email)
+    page = Browser.page(reponse["corps"])
+    mdp = page.get("props", {}).get("motDePasse") or ""
+    if not mdp:
+        raise RuntimeError(f"Création refusée : HTTP {reponse['status']}")
+    lines = [f"Personnel administratif (admin.sousse) : création du compte « Agent Preuve » <{email}>", ""]
+
+    section(lines, "1. Réponse à la création : le mot de passe temporaire est affiché une seule fois")
+    lines.append(f"  POST /administratif/comptes → HTTP {reponse['status']}, page « {page.get('component')} »")
+    lines.append(f"  Mot de passe affiché : {'•' * len(mdp)}  (masqué ici ; {len(mdp)} caractères)")
+    classes = [("majuscule", r"[A-Z]"), ("minuscule", r"[a-z]"), ("chiffre", r"[0-9]"), ("symbole", r"[^A-Za-z0-9]")]
+    lines.append("  Il contient : " + ", ".join(f"{nom} {'✓' if re.search(motif, mdp) else '✗'}" for nom, motif in classes))
+    lines.append(f"  Cache-Control: {reponse['entetes'].get('Cache-Control')}  (la page n'est pas gardée par le navigateur)")
+
+    section(lines, "2. En base : compte sans rôle, mot de passe haché avec Argon2id")
+    lines.append(psql("SELECT u.id, u.status, u.must_change_password AS changement_impose, left(u.password, 31) || '…' AS password_en_base, "
+                      f"(SELECT count(*) FROM model_has_roles m WHERE m.model_id = u.id) AS roles FROM users u WHERE u.id = {compte};"))
+
+    section(lines, "3. Le mot de passe en clair n'est conservé nulle part")
+    journal = int(sql_value(f"SELECT count(*) FROM audit_logs WHERE position('{mdp}' IN context::text) > 0;"))
+    base = run(["docker", "compose", "exec", "-T", "pgsql", "pg_dump", "-U", "sail", "-d", "laravel", "--data-only"]).count(mdp)
+    sessions = sum(base64.b64decode(p).decode(errors="replace").count(mdp)
+                   for p in sql_value("SELECT payload FROM sessions;").splitlines() if p.strip())
+    for libelle, nombre in [("Contexte du journal d'audit (audit_logs.context)", journal),
+                            ("Base entière (pg_dump --data-only)", base), ("Sessions en base (contenu décodé)", sessions)]:
+        lines.append(f"  {libelle:<50} : {nombre} occurrence  {'✓' if nombre == 0 else '✗'}")
+    lines.append(psql(f"SELECT action, result, context FROM audit_logs WHERE action = 'account.created' AND subject_id = '{compte}';"))
+
+    section(lines, "4. Recharger la page ne réaffiche pas le mot de passe")
+    r = admin.envoyer("GET", "/administratif/comptes")
+    lines.append(f"  GET /administratif/comptes (adresse de la page)    → HTTP {r['status']}, page « {Browser.page(r['corps']).get('component')} », "
+                 f"mot de passe dans la réponse : {'oui ✗' if mdp in r['corps'] else 'non ✓'}")
+    r = admin.envoyer("GET", f"/administratif/comptes/{compte}/mot-de-passe", suivre=False)
+    lines.append(f"  GET /administratif/comptes/{compte}/mot-de-passe → HTTP {r['status']} vers {r['url']}, "
+                 f"mot de passe dans la réponse : {'oui ✗' if mdp in r['corps'] else 'non ✓'}")
+
+    section(lines, "5. Première connexion du nouveau compte")
+    agent = Browser()
+    lines.append(f"  Connexion avec le mot de passe temporaire → {agent.login(email, mdp)}  (remplacement imposé)")
+    r = agent.envoyer("POST", "/securite/mot-de-passe-obligatoire",
+                      {"_method": "PUT", "current_password": mdp, "password": nouveau_mdp, "password_confirmation": nouveau_mdp})
+    lines.append(f"  Nouveau mot de passe enregistré           → {r['url']}  (page « {Browser.page(r['corps']).get('component')} »)")
+    for chemin in ("/administratif", "/praticien", "/dsi", "/patient"):
+        lines.append(f"  {agent.chain(chemin)}")
+
+    section(lines, "Journal d'audit")
+    lines.append(journal_depuis(depuis, f"(a.subject_id = '{compte}' AND a.subject_type LIKE '%User') OR a.user_id = {compte}"))
+    admin.envoyer("POST", f"/administratif/comptes/{compte}/desactiver", {})
+    lines.append(f"Nettoyage : compte désactivé par l'administratif (statut « {sql_value(f'SELECT status FROM users WHERE id = {compte};')} »), "
+                 "jamais supprimé (RG-07).")
+    section(lines, "Lecture")
+    lines += ["Un compte du personnel naît sans rôle : tant que le DSI ne lui en a pas attribué un, il n'ouvre que la page d'attente",
+              "et ses propres paramètres (ADM-02, A01). Le mot de passe temporaire n'existe en clair que dans la réponse à la création,",
+              "jamais en cache : haché en Argon2id, absent du journal, des sessions et de la base, il n'est plus jamais réaffiché.",
+              "Il doit être remplacé à la première connexion (A07)."]
+    save("24-compte-sans-role", "ADM-02 · A07", "Compte du personnel créé sans rôle, mot de passe temporaire affiché une fois", lines)
+
+
+def course_dernier_dsi() -> tuple[list[str], bool]:
+    """Deux DSI se retirent mutuellement leur rôle au même instant ; le premier garde sa transaction ouverte 4 s,
+    le second arrive pendant ce temps. admin.sfax reçoit le rôle DSI le temps de l'essai, puis tout est remis en état."""
+    charger = ('$a = App\\Models\\User::where("email", "dsi@demo.medlink.tn")->first(); '
+               '$b = App\\Models\\User::where("email", "admin.sfax@demo.medlink.tn")->first(); ')
+    tinker(charger + '$b->syncRoles(["dsi"]);')
+    premier = charger + ('try { Illuminate\\Support\\Facades\\DB::transaction(function () use ($a, $b) { '
+                         'app(App\\Administration\\GestionRoles::class)->retirer($b, $a); sleep(4); }); echo "accepté"; } '
+                         'catch (Throwable $e) { echo "REFUS : ".$e->getMessage(); }')
+    second = charger + ('$t = microtime(true); try { app(App\\Administration\\GestionRoles::class)->retirer($a, $b); '
+                        'echo "accepté après ".round(microtime(true) - $t, 1)." s d’attente"; } '
+                        'catch (Throwable $e) { echo "REFUS après ".round(microtime(true) - $t, 1)." s d’attente : ".$e->getMessage(); }')
+    commande = ["docker", "compose", "exec", "-T", "app", "php", "artisan", "tinker", "--execute"]
+    lines, restants = [], "?"
+    try:
+        p1 = subprocess.Popen(commande + [premier], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        time.sleep(1.5)
+        p2 = subprocess.Popen(commande + [second], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        sortie1, sortie2 = p1.communicate()[0].strip(), p2.communicate()[0].strip()
+        lines.append(f"  dsi@demo retire le rôle DSI d'admin.sfax (transaction retenue 4 s) → {sortie1.splitlines()[-1] if sortie1 else '?'}")
+        lines.append(f"  admin.sfax retire le rôle DSI de dsi@demo, au même moment       → {sortie2.splitlines()[-1] if sortie2 else '?'}")
+        restants = sql_value("SELECT count(*) FROM users u WHERE u.status = 'active' AND EXISTS (SELECT 1 FROM model_has_roles m "
+                             "JOIN roles r ON r.id = m.role_id WHERE m.model_id = u.id AND r.name = 'dsi');")
+        lines.append(f"  Comptes DSI actifs après la course : {restants}  "
+                     + ("✓ un DSI reste" if restants != "0" else "✗ plus aucun DSI : la garde est contournée"))
+    finally:
+        tinker(charger + '$a->syncRoles(["dsi"]); $b->syncRoles(["administratif"]);')
+    dsi = sql_value("SELECT id FROM users WHERE email = 'dsi@demo.medlink.tn';")
+    sfax = sql_value("SELECT id FROM users WHERE email = 'admin.sfax@demo.medlink.tn';")
+    lines.append(f"  Remise en état : dsi@demo → {role_de(dsi)}, admin.sfax → {role_de(sfax)}")
+    return lines, restants not in ("0", "?")
+
+
+def proof_separation_of_duties() -> None:
+    suffixe = datetime.datetime.now().strftime("%m%d%H%M%S")
+    dsi_id = sql_value("SELECT id FROM users WHERE email = 'dsi@demo.medlink.tn';")
+    depuis = id_journal()
+    admin = staff("admin.sousse@demo.medlink.tn")
+    _, cible = creer_compte(admin, "Agent Rôles", f"agent.roles-{suffixe}@demo.medlink.tn")
+    lines = [f"Compte « Agent Rôles » (n° {cible}) créé sans rôle par l'administratif ; DSI : dsi@demo.medlink.tn (n° {dsi_id})", ""]
+
+    section(lines, "1. L'administratif (admin.sousse) ne gère pas les rôles")
+    for methode, chemin, donnees in [("GET", "/dsi/roles", None), ("POST", f"/dsi/roles/{cible}", {"role": "administratif"})]:
+        r = admin.envoyer(methode, chemin, donnees, suivre=False)
+        lines.append(f"  {methode:<4} {chemin:<24} → HTTP {r['status']}  {'REFUS (403)' if r['status'] == 403 else ''}")
+    lines.append(f"  Rôle du compte en base : {role_de(cible)}")
+
+    section(lines, "2. Le DSI ne crée pas de compte")
+    dsi = staff("dsi@demo.medlink.tn")
+    essai = f"dsi.essai-{suffixe}@demo.medlink.tn"
+    for methode, chemin, donnees in [("GET", "/administratif/comptes", None),
+                                     ("POST", "/administratif/comptes", {"name": "Compte du DSI", "email": essai})]:
+        r = dsi.envoyer(methode, chemin, donnees, suivre=False)
+        lines.append(f"  {methode:<4} {chemin:<24} → HTTP {r['status']}  {'REFUS (403)' if r['status'] == 403 else ''}")
+    trouve = sql_value(f"SELECT count(*) FROM users WHERE email = '{essai}';")
+    lines.append(f"  Compte {essai} en base : {trouve}")
+
+    section(lines, "3. Attribution d'un rôle sans ré-authentification récente")
+    dsi.visit("/dsi/roles")
+    r = dsi.envoyer("POST", f"/dsi/roles/{cible}", {"role": "administratif"}, suivre=False)
+    lines.append(f"  POST /dsi/roles/{cible} (rôle administratif) → HTTP {r['status']} vers {r['url']}")
+    lines.append(f"  Rôle du compte en base : {role_de(cible)} (rien n'a changé)")
+
+    section(lines, "4. Ré-authentification par code TOTP, à usage unique")
+    code, r = confirmer_totp(dsi)
+    lines.append(f"  POST /dsi/confirmer, code valide      → HTTP {r['status']} vers {r['url']} : accepté, valable 5 minutes")
+    r = dsi.envoyer("POST", "/dsi/confirmer", {"code": code})
+    lines.append(f"  POST /dsi/confirmer, même code rejoué → REFUS : « {erreur(r['corps'], 'code')} »")
+
+    section(lines, "5. Attribution puis retrait du rôle, une fois la ré-authentification faite")
+    r = dsi.envoyer("POST", f"/dsi/roles/{cible}", {"role": "administratif"}, suivre=False)
+    lines.append(f"  POST /dsi/roles/{cible}          → HTTP {r['status']} ; rôle en base : {role_de(cible)}")
+    r = dsi.envoyer("POST", f"/dsi/roles/{cible}/retirer", {}, suivre=False)
+    lines.append(f"  POST /dsi/roles/{cible}/retirer  → HTTP {r['status']} ; rôle en base : {role_de(cible)}")
+
+    section(lines, "6. Le dernier DSI actif ne perd ni son rôle ni son compte")
+    r = dsi.envoyer("POST", f"/dsi/roles/{dsi_id}/retirer", {}, suivre=False)
+    lines.append(f"  DSI, sur son propre compte : POST /dsi/roles/{dsi_id}/retirer → HTTP {r['status']}  "
+                 f"{'REFUS (403)' if r['status'] == 403 else ''}")
+    r = admin.envoyer("POST", f"/administratif/comptes/{dsi_id}/desactiver", {}, suivre=False)
+    lines.append(f"  Administratif : POST /administratif/comptes/{dsi_id}/desactiver → HTTP {r['status']}  "
+                 f"{'REFUS (403 : dernier DSI actif)' if r['status'] == 403 else ''}")
+    sortie = tinker("try { app(App\\Administration\\GestionRoles::class)->retirer(App\\Models\\User::find("
+                    f"{dsi_id}), App\\Models\\User::where('email', 'admin.sousse@demo.medlink.tn')->first()); echo 'rôle retiré'; }} "
+                    "catch (Illuminate\\Auth\\Access\\AuthorizationException $e) { echo 'REFUS : '.$e->getMessage(); }")
+    lines.append(f"  Retrait demandé directement au service (GestionRoles) → {sortie.splitlines()[-1]}")
+    lines.append(f"  dsi@demo en base : rôle {role_de(dsi_id)}, statut {sql_value(f'SELECT status FROM users WHERE id = {dsi_id};')}")
+
+    section(lines, "7. Deux DSI se retirent mutuellement leur rôle au même instant")
+    course, tenue = course_dernier_dsi()
+    lines += course
+
+    section(lines, "Journal d'audit")
+    lines.append(journal_depuis(depuis, "a.action LIKE 'role.%' OR a.action LIKE 'reauth.%' OR a.action = 'access.denied'"))
+    admin.envoyer("POST", f"/administratif/comptes/{cible}/desactiver", {})
+    lines.append(f"Nettoyage : compte « Agent Rôles » désactivé (statut « {sql_value(f'SELECT status FROM users WHERE id = {cible};')} »).")
+    section(lines, "Lecture")
+    lines += ["Séparation des tâches : l'administratif crée les comptes sans pouvoir donner de droits, le DSI attribue les rôles sans",
+              "pouvoir créer de compte (DSI-01, A01). Chaque changement de droits exige un code TOTP saisi depuis moins de 5 minutes ;",
+              "un code ne sert qu'une fois. Le dernier DSI actif ne peut être ni privé de son rôle ni désactivé"
+              + (", même par deux demandes simultanées (section 7)." if tenue else " par une demande isolée ;"),
+              *([] if tenue else ["en revanche, deux retraits simultanés contournent encore la garde (section 7) : défaut à corriger."])]
+    save("25-separation-des-taches", "DSI-01 · A01", "Séparation des tâches, ré-authentification TOTP et dernier DSI", lines)
+
+
+def proof_audit_journal() -> None:
+    dossier = "ML-000100"
+    patient = patient_id(dossier)
+    dsi = staff("dsi@demo.medlink.tn")
+    depuis = id_journal()
+    lines = [f"DSI (dsi@demo.medlink.tn) : journal d'audit filtré sur le dossier {dossier} (patient n° {patient})", ""]
+
+    section(lines, f"1. GET /dsi/journal?dossier={dossier}")
+    r = dsi.envoyer("GET", f"/dsi/journal?dossier={dossier}")
+    entrees = Browser.page(r["corps"]).get("props", {}).get("entrees", {})
+    lines.append(f"  HTTP {r['status']} : {entrees.get('total')} entrées ; les 8 plus récentes (heure de Tunis) :")
+    for e in entrees.get("data", [])[:8]:
+        lines.append(f"  {heure_tunis(e['quand'])}  {(e['email'] or '—'):<27} {e['libelle'][:38]:<38} {e['resultat']:<8} {e['sujet'] or ''}")
+    attendu = sql_value("SELECT count(*) FROM audit_logs WHERE (subject_type = 'App\\Models\\Patient' AND subject_id = "
+                        f"'{patient}') OR context->>'patient_id' = '{patient}';")
+    lines.append(f"  Même sélection en SQL : {attendu} lignes → {'identique ✓' if attendu == str(entrees.get('total')) else 'différente ✗'}")
+
+    section(lines, "2. Filtre combiné : dossier et domaine « Documents »")
+    r = dsi.envoyer("GET", f"/dsi/journal?dossier={dossier}&action=document.")
+    entrees = Browser.page(r["corps"]).get("props", {}).get("entrees", {})
+    actions = sorted({e["action"] for e in entrees.get("data", [])})
+    lines.append(f"  HTTP {r['status']} : {entrees.get('total')} entrées ; actions présentes : {', '.join(actions)}")
+
+    section(lines, "3. Numéro de dossier inconnu : liste vide, sans erreur")
+    r = dsi.envoyer("GET", "/dsi/journal?dossier=ML-999999")
+    lines.append(f"  GET /dsi/journal?dossier=ML-999999 → HTTP {r['status']}, "
+                 f"{Browser.page(r['corps']).get('props', {}).get('entrees', {}).get('total')} entrée")
+
+    section(lines, "4. Chaque consultation du journal est elle-même journalisée (audit.viewed)")
+    lines.append(psql("SELECT to_char(a.created_at, 'HH24:MI:SS') AS heure, u.email, a.action, a.context->>'filtres' AS filtres, "
+                      "a.context->>'resultats' AS resultats FROM audit_logs a JOIN users u ON u.id = a.user_id "
+                      f"WHERE a.action = 'audit.viewed' AND a.id > {depuis} ORDER BY a.id;"))
+
+    section(lines, "5. Aucune route d'écriture sur le journal")
+    for route in routes_application():
+        if route["uri"].startswith("dsi/journal"):
+            lines.append(f"  Route déclarée : {route['method']} /{route['uri']} ({route['name']})")
+    for methode in ("POST", "PUT", "PATCH", "DELETE"):
+        r = dsi.envoyer(methode, "/dsi/journal", {})
+        lines.append(f"  {methode:<6} /dsi/journal → HTTP {r['status']}  {'REFUS (405 : méthode non autorisée)' if r['status'] == 405 else ''}")
+    lines.append("  En base, un déclencheur refuse en plus UPDATE, DELETE et TRUNCATE sur audit_logs (preuve 04).")
+
+    section(lines, "6. Le personnel administratif n'y a pas accès")
+    admin = staff("admin.sousse@demo.medlink.tn")
+    r = admin.envoyer("GET", f"/dsi/journal?dossier={dossier}", suivre=False)
+    lines.append(f"  admin.sousse : GET /dsi/journal?dossier={dossier} → HTTP {r['status']}  {'REFUS (403)' if r['status'] == 403 else ''}")
+    lines.append(journal_depuis(depuis, "a.action = 'access.denied'"))
+    section(lines, "Lecture")
+    lines += ["Le DSI retrouve tout ce qui concerne un dossier (sujet de la ligne ou patient cité dans le contexte), filtré aussi par",
+              "domaine, compte, résultat ou période (DSI-02). La consultation est en lecture seule : aucune route n'écrit dans le",
+              "journal, et chaque consultation y laisse elle-même une trace avec ses filtres (A09). Les autres rôles sont refusés."]
+    save("26-journal-audit-filtre", "DSI-02 · A09", "Journal d'audit : consultation filtrée, en lecture seule et tracée", lines)
+
+
+def proof_burst_alert() -> None:
+    dossiers = ["ML-800001", "ML-800002", "ML-800003", "ML-800004"]
+    ids = [patient_id(d) for d in dossiers]
+    seuil_initial = sql_value("SELECT seuil FROM regles_alerte WHERE code = 'rafale_dossiers';")
+    benali = staff("dr.benali@demo.medlink.tn")
+    dsi = staff("dsi@demo.medlink.tn")
+    run(["curl", "-s", "-X", "DELETE", f"{MAILPIT}/api/v1/messages"])
+    # L'analyse planifiée tourne toutes les 5 minutes : on évite qu'elle passe au milieu de la démonstration.
+    reste = 300 - time.time() % 300
+    if reste < 60:
+        time.sleep(reste + 15)
+    derniere = int(sql_value("SELECT coalesce(max(id), 0) FROM alertes;"))
+    depuis = id_journal()
+    psql("UPDATE regles_alerte SET seuil = 3 WHERE code = 'rafale_dossiers';")
+    lines = [f"Règle « consultations en rafale » : seuil abaissé de {seuil_initial} à 3 dossiers en 10 minutes pour la démonstration", ""]
+
+    section(lines, "1. Dr Ben Ali ouvre 4 dossiers différents en quelques secondes")
+    for dossier, patient in zip(dossiers, ids):
+        lines.append(f"  GET /praticien/patients/{patient:<3} ({dossier}) → HTTP {benali.visit(f'/praticien/patients/{patient}')[0]}")
+
+    section(lines, "2. Analyse du journal : php artisan alertes:analyser")
+    sortie = run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "alertes:analyser"])
+    psql(f"UPDATE regles_alerte SET seuil = {seuil_initial} WHERE code = 'rafale_dossiers';")
+    lines.append(f"  {sortie.strip()}")
+    lines.append(psql("SELECT a.id, a.regle_code, u.email AS compte, a.details, to_char(a.detectee_le, 'HH24:MI:SS') AS detectee "
+                      f"FROM alertes a LEFT JOIN users u ON u.id = a.user_id WHERE a.id > {derniere} ORDER BY a.id;"))
+    seuil = sql_value("SELECT seuil FROM regles_alerte WHERE code = 'rafale_dossiers';")
+    lines.append(f"  Seuil remis à {seuil} juste après l'analyse.")
+    alerte = sql_value(f"SELECT id FROM alertes WHERE id > {derniere} AND regle_code = 'rafale_dossiers' ORDER BY id LIMIT 1;")
+
+    section(lines, "3. Écran des alertes du DSI (GET /dsi/alertes)")
+    props = Browser.page(dsi.visit("/dsi/alertes")[1]).get("props", {})
+    for a in props.get("alertes", {}).get("data", []):
+        if str(a["id"]) == alerte:
+            lines.append(f"  Alerte n° {a['id']} : {a['regleLibelle']} ({'traitée' if a['traitee'] else 'à traiter'})")
+            lines += [f"    {ligne}" for ligne in a["resume"]]
+
+    section(lines, "4. Email reçu par les DSI (Mailpit)")
+    texte, sujet = "", ""
+    for _ in range(30):
+        messages = json.loads(run(["curl", "-s", f"{MAILPIT}/api/v1/messages"]) or "{}").get("messages", [])
+        email = next((m for m in messages if "rafale" in m.get("Subject", "")), None)
+        if email:
+            sujet = email["Subject"]
+            texte = json.loads(run(["curl", "-s", f"{MAILPIT}/api/v1/message/{email['ID']}"])).get("Text", "")
+            lines.append(f"  À : {', '.join(t['Address'] for t in email['To'])}   Objet : {sujet}")
+            break
+        time.sleep(1)
+    lines += [f"  | {l.strip()}" for l in texte.splitlines() if l.strip() and not l.startswith("[")][:8]
+    noms = noms_patients(dossiers)
+    lines.append(f"  Numéros de dossier (ML-…) dans l'email : {'PRÉSENTS ✗' if re.search(r'ML-[0-9]{6}', texte + sujet) else 'aucun ✓'}")
+    lines.append(f"  Noms des 4 patients dans l'email      : {'PRÉSENTS ✗' if any(n in texte + sujet for n in noms) else 'aucun ✓'}")
+
+    section(lines, "5. Le DSI traite l'alerte, avec une note")
+    r = dsi.envoyer("POST", f"/dsi/alertes/{alerte}/traiter", {"note": "Alerte provoquée par la preuve 27 (seuil abaissé à 3)."}, suivre=False)
+    lines.append(f"  POST /dsi/alertes/{alerte}/traiter → HTTP {r['status']}")
+    lines.append(psql("SELECT a.id, to_char(a.traitee_le, 'HH24:MI:SS') AS traitee, u.email AS par, a.note FROM alertes a "
+                      f"JOIN users u ON u.id = a.traitee_par_user_id WHERE a.id = {alerte};"))
+    section(lines, "Journal d'audit")
+    lines.append(journal_depuis(depuis, "a.action LIKE 'alert%'"))
+    autres = int(sql_value(f"SELECT count(*) FROM alertes WHERE id > {derniere} AND regle_code <> 'rafale_dossiers';"))
+    section(lines, "Lecture")
+    lines += ["L'analyse planifiée (toutes les 5 minutes) relit le journal : au-delà du seuil réglé par le DSI, une alerte est levée",
+              "une seule fois par fenêtre, journalisée et envoyée par email à chaque DSI actif (DSI-03, A09). L'email et l'écran",
+              "donnent le compte, les chiffres et la règle, jamais un nom de patient ni un numéro de dossier."]
+    if autres:
+        lines.append("Les autres alertes levées au même moment signalent les connexions de nuit de la preuve (« connexion inhabituelle »).")
+    save("27-alerte-rafale", "DSI-03 · A09", "Alerte « consultations en rafale » : détection, écran et email sans donnée patient", lines)
+
+
+def proof_anonymised_export() -> None:
+    aujourdhui = datetime.datetime.now(TUNIS).date()
+    au = aujourdhui - datetime.timedelta(days=1)
+    du = aujourdhui - datetime.timedelta(weeks=8)
+    du -= datetime.timedelta(days=du.weekday())
+    admin = staff("admin.sousse@demo.medlink.tn")
+    depuis = id_journal()
+    url = f"/administratif/supervision/export?du={du}&au={au}&grain=semaine"
+    reponse = admin.download(url)
+    texte = reponse["corps"].decode("utf-8-sig")
+    rangees = texte.splitlines()
+    donnees = [r for r in rangees[1:] if not r.startswith("#")]
+    lines = [f"Personnel administratif (admin.sousse) : export des 8 semaines d'activité de démonstration, par semaine", ""]
+
+    section(lines, f"1. GET {url}")
+    lines.append(f"  HTTP {reponse['status']}")
+    for entete in ("Content-Type", "Content-Disposition", "Cache-Control"):
+        lines.append(f"  {entete}: {reponse['entetes'].get(entete)}")
+    lines.append("")
+    lines += [f"  {r}" for r in rangees[:7]] + ["  …"] + [f"  {r}" for r in rangees[-2:]]
+    lines.append("")
+    lines.append(f"  {len(donnees)} lignes de données (clinique × spécialité × semaine), séparateur « ; », UTF-8")
+
+    section(lines, "2. Aucune donnée qui identifie un patient")
+    noms = noms_patients([f"ML-8000{i:02d}" for i in range(1, 13)] + ["ML-000100", "ML-900002"])
+    lines.append(f"  Numéros de dossier (ML-…)               : {'PRÉSENTS ✗' if re.search(r'ML-[0-9]{6}', texte) else 'aucun ✓'}")
+    lines.append(f"  Noms et prénoms de {len(noms) // 2} patients cherchés : {'PRÉSENTS ✗' if any(n in texte for n in noms) else 'aucun ✓'}")
+    lines.append(f"  Colonnes : {rangees[0]}  (aucun identifiant, aucun motif)")
+    mois = admin.download(f"/administratif/supervision/export?du={du}&au={au}&grain=mois")["corps"].decode("utf-8-sig").splitlines()
+    lines.append(f"  Même période par mois : {len([r for r in mois[1:] if not r.startswith('#')])} lignes ; {mois[-1]}")
+
+    section(lines, "3. Neutralisation des formules (injection dans un tableur)")
+    sortie = tinker('foreach (["=1+1", "+33", "-2", "@SUM(A1)", "Sousse"] as $v) { echo str_pad("cellule(".json_encode($v).")", 20)'
+                    '." → ".json_encode(App\\Statistiques\\ExportAnonymise::cellule($v)).PHP_EOL; }')
+    lines += [f"  ExportAnonymise::{l.strip()}" for l in sortie.splitlines() if "→" in l]
+
+    section(lines, "Journal d'audit")
+    lines.append(psql("SELECT to_char(a.created_at, 'HH24:MI:SS') AS heure, u.email, a.action, a.context->>'du' AS du, "
+                      "a.context->>'au' AS au, a.context->>'grain' AS grain, a.context->>'lignes' AS lignes, "
+                      "a.context->>'retirees' AS retirees FROM audit_logs a JOIN users u ON u.id = a.user_id "
+                      f"WHERE a.id > {depuis} AND a.action = 'stats.exported' ORDER BY a.id;"))
+    section(lines, "Lecture")
+    lines += ["L'export ne contient que des agrégats : une ligne qui concerne moins de 5 patients distincts est retirée avant",
+              "l'écriture, et le pied du fichier dit seulement combien (ADM-06). Une cellule qui commence par =, +, -, @, une",
+              "tabulation ou un retour chariot est préfixée d'une apostrophe : le tableur l'affiche, sans l'exécuter (A03).",
+              "Chaque export est journalisé avec ses filtres et le nombre de lignes retirées."]
+    save("28-export-anonymise", "ADM-06 · A03", "Export CSV anonymisé et neutralisation des formules", lines)
+
+
+def proof_encrypted_backup() -> None:
+    app = ["docker", "compose", "exec", "-T", "app", "sh", "-c"]
+    depuis = id_journal()
+    lines = ["$ php artisan sauvegardes:creer", ""]
+    lines.append("  " + run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "sauvegardes:creer"]).strip())
+    fichier = sql_value("SELECT fichier FROM sauvegardes WHERE statut = 'reussie' ORDER BY debut DESC LIMIT 1;")
+    chemin = f"storage/app/private/sauvegardes/{fichier}"
+
+    section(lines, "1. Archive chiffrée avec age et la clé publique du DSI")
+    lines.append(f"  $ head -n 1 {fichier}")
+    lines.append("  " + run(app + [f"head -n 1 {chemin}"]))
+    lines.append(f"  2e ligne (destinataire) : {run(app + [f'sed -n 2p {chemin} | cut -c1-9'])} …")
+    lines.append(f"  $ tar -tf {fichier}")
+    lines += [f"  {l}" for l in run(app + [f"tar -tf {chemin} 2>&1; echo \"(code de sortie : $?)\""]).splitlines()]
+
+    section(lines, "2. Rien de lisible dans l'archive")
+    noms = noms_patients(["ML-000100", "ML-800001", "ML-800002"])
+    recherches = [("Numéros de dossier (ML- et 6 chiffres)", "grep -a -c -E 'ML-[0-9]{6}'"),
+                  (f"Noms des patients ({', '.join(noms[1::2])})", "grep -a -c -F " + " ".join(f"-e '{n}'" for n in noms))]
+    recherches += [(f"« {chaine} »", f"grep -a -c -F '{chaine}'") for chaine in ("CREATE TABLE", "audit_logs", "manifeste.json")]
+    for libelle, commande in recherches:
+        lines.append(f"  {libelle:<40} : {run(app + [f'{commande} {chemin}'])} occurrence")
+    clair = run(["docker", "compose", "exec", "-T", "pgsql", "sh", "-c",
+                 "pg_dump -U sail -d laravel --data-only --table=patients | grep -c -E 'ML-[0-9]{6}'"])
+    lines.append(f"  Pour comparaison, un export SQL en clair de la seule table patients contient {clair} numéros de dossier.")
+
+    section(lines, "3. Déchiffrement avec une autre clé que celle du DSI")
+    lines.append(f"  $ age --decrypt --identity=autre-cle.txt {fichier}")
+    lines += [f"  {l}" for l in run(app + [f"age-keygen -o /tmp/autre-cle.txt 2>/dev/null; age --decrypt --identity=/tmp/autre-cle.txt "
+                                            f"--output=/dev/null {chemin} 2>&1; echo \"(code de sortie : $?)\"; rm -f /tmp/autre-cle.txt"]).splitlines()
+              if "report unexpected" not in l]
+
+    section(lines, "4. Restauration testée dans une base jetable, avec la clé privée du DSI (hors du serveur et du dépôt)")
+    lines.append("  $ docker compose run --rm -T -v <dossier de la clé, hors dépôt>:/cles:ro app \\")
+    lines.append("        php artisan sauvegardes:restaurer --cle=<clé privée du DSI>")
+    debut = time.time()
+    sortie = run(["docker", "compose", "run", "--rm", "--no-deps", "-T", "-v", f"{Path.home()}/medlink-hors-depot/cles:/cles:ro",
+                  "app", "php", "artisan", "sauvegardes:restaurer", "--cle=/cles/sauvegarde-demo.txt"])
+    duree = time.time() - debut
+    # Seules les lignes de la commande sont gardées (pas la bannière de démarrage de l'image).
+    lines += [f"  {l.strip()}" for l in sortie.splitlines()
+              if re.search(r"Restauration|conforme|impossible|illisible|Aucune sauvegarde|^\s+- ", l) and "/cles" not in l]
+    lines.append(f"  Durée mesurée de bout en bout (démarrage du conteneur compris) : {duree:.0f} s")
+    restantes = sql_value("SELECT count(*) FROM pg_database WHERE datname LIKE 'medlink_restauration_%';")
+    lines.append(f"  Bases de restauration restantes : {restantes}  {'(base jetable supprimée ✓)' if restantes == '0' else '✗'}")
+
+    section(lines, "5. Table sauvegardes")
+    lines.append(psql("SELECT id, fichier, statut, taille, left(empreinte, 12) || '…' AS empreinte, to_char(fin, 'HH24:MI:SS') AS fin, "
+                      "to_char(copie_distante_verifiee_le, 'HH24:MI:SS') AS copie_verifiee, "
+                      "to_char(restauration_testee_le, 'HH24:MI:SS') AS restauration_testee, duree_restauration_s AS duree_s "
+                      f"FROM sauvegardes WHERE fichier = '{fichier}';"))
+    section(lines, "Journal d'audit")
+    lines.append(journal_depuis(depuis, "a.action LIKE 'backup.%'"))
+    section(lines, "Lecture")
+    lines += ["L'archive (base et documents) est chiffrée avec age pour la clé publique du DSI : le serveur sait chiffrer, jamais",
+              "déchiffrer. Sans la clé privée, gardée hors du serveur, l'archive n'est ni lisible ni même reconnaissable comme tar ;",
+              "APP_KEY et MEDLINK_FILES_KEY n'y sont pas. La restauration testée dans une base jetable compare chaque table et",
+              "chaque document au manifeste, puis supprime la base (SEC-11)."]
+    save("29-sauvegarde-chiffree", "SEC-11 · A02", "Sauvegarde chiffrée et restauration testée", lines)
+
+
+def proof_offsite_rights() -> None:
+    fichier = sql_value("SELECT fichier FROM sauvegardes WHERE statut = 'reussie' ORDER BY debut DESC LIMIT 1;")
+    # Le client mc tourne dans le conteneur d'initialisation de MinIO : il reçoit le compte de l'application par
+    # l'environnement et les identifiants administrateur par les secrets Docker ; aucun identifiant n'est affiché. « app » = compte de l'application, « admin » = compte d'administration de MinIO.
+    script = f"""
+mc alias set app http://minio:9000 "$BACKUP_S3_KEY" "$BACKUP_S3_SECRET" >/dev/null
+mc alias set admin http://minio:9000 "$(cat /run/secrets/minio-root-user)" "$(cat /run/secrets/minio-root-password)" >/dev/null
+B="$BACKUP_S3_BUCKET"
+titre() {{ printf '\\n@@ %s\\n' "$1"; }}
+titre "Compte de l'application : liste du compartiment"
+mc --no-color ls "app/$B/"
+titre "Compte de l'application : dépôt et relecture d'un objet de test"
+echo "Objet de test, version 1" > /tmp/preuve.txt
+mc --no-color --quiet cp /tmp/preuve.txt "app/$B/preuve-droits.txt" >/dev/null && echo "mc cp preuve.txt → déposé"
+echo "mc cat preuve-droits.txt → $(mc --no-color cat "app/$B/preuve-droits.txt")"
+titre "Compte de l'application : suppression de l'objet de test"
+mc --no-color rm "app/$B/preuve-droits.txt" 2>&1; echo "(code de sortie : $?)"
+titre "Compte de l'application : suppression de la sauvegarde {fichier}"
+mc --no-color rm "app/$B/{fichier}" 2>&1; echo "(code de sortie : $?)"
+titre "La sauvegarde est toujours là"
+mc --no-color stat "app/$B/{fichier}"
+titre "Réécriture de l'objet de test par le compte de l'application : la version précédente est gardée"
+echo "Objet de test, version 2" | mc --no-color --quiet pipe "app/$B/preuve-droits.txt" >/dev/null && echo "mc pipe preuve-droits.txt → réécrit"
+mc --no-color ls --versions "admin/$B/preuve-droits.txt"
+titre "Réglages du compartiment (compte d'administration)"
+mc --no-color version info "admin/$B"
+mc --no-color ilm rule ls "admin/$B"
+titre "POLITIQUE"
+mc --json admin policy info admin medlink-sauvegardes
+titre "NETTOYAGE"
+mc --no-color rm --versions --force "admin/$B/preuve-droits.txt" >/dev/null 2>&1; echo "code $?"
+"""
+    # Sortie standard seulement : docker compose écrit la création du conteneur sur la sortie d'erreur.
+    sortie = subprocess.run(["docker", "compose", "run", "--rm", "--no-deps", "-T", "--entrypoint", "sh", "minio-init", "-c", script],
+                            cwd=ROOT, capture_output=True, text=True).stdout
+    blocs = {}
+    for bloc in sortie.split("\n@@ ")[1:]:
+        titre, _, corps = bloc.partition("\n")
+        blocs[titre.strip()] = corps.strip()
+    if "La sauvegarde est toujours là" in blocs:  # l'image du client mc n'a pas grep : on filtre ici
+        blocs["La sauvegarde est toujours là"] = "\n".join(
+            l.rstrip() for l in blocs["La sauvegarde est toujours là"].splitlines() if l.startswith(("Name", "Date", "Size", "ETag")))
+    lines = [f"Stockage hors site : compartiment MinIO « medlink-sauvegardes » ; dernière sauvegarde : {fichier}", ""]
+    section(lines, "Vérification de la copie par l'application : php artisan sauvegardes:verifier")
+    lines.append("  " + run(["docker", "compose", "exec", "-T", "app", "php", "artisan", "sauvegardes:verifier"]).strip())
+    lines.append("  (l'objet distant est relu avec le compte de l'application et son SHA-256 comparé à celui de l'archive)")
+    for titre, corps in blocs.items():
+        if titre in ("POLITIQUE", "NETTOYAGE"):
+            continue
+        section(lines, titre)
+        lines += [f"  {l}" for l in corps.splitlines() if l.strip()]
+    section(lines, "Politique du compte de l'application (medlink-sauvegardes)")
+    politique = json.loads(blocs.get("POLITIQUE", "{}") or "{}")
+    regles = (politique.get("policyInfo") or {}).get("Policy") or politique.get("policy") or {}
+    for regle in regles.get("Statement", []):
+        lines.append(f"  {regle.get('Effect')} : {', '.join(regle.get('Action', []))}")
+    lines.append(f"  Aucune action de suppression (s3:DeleteObject) : {'✓' if 'Delete' not in json.dumps(regles) else '✗'}")
+    section(lines, "Identifiants administrateur de MinIO : absents du conteneur de l'application")
+    # Noms seulement, jamais de valeur : variables d'environnement MINIO_ROOT*, secrets montés, ligne du .env.
+    noms = run(["docker", "compose", "exec", "-T", "app", "sh", "-c",
+                "env | cut -d= -f1 | grep '^MINIO_ROOT' ; ls /run/secrets 2>/dev/null | grep -i minio ;"
+                " grep -o '^MINIO_ROOT[A-Z_]*' .env ; true"]).split()
+    lines.append(f"  Variables MINIO_ROOT*, secrets /run/secrets/minio*, lignes MINIO_ROOT du .env : {len(noms)} trouvé(s) "
+                 f"{'✓' if not noms else '✗ ' + ', '.join(noms)}")
+    lines.append("  (ils sont des secrets Docker Compose, ~/.medlink/minio-root-*, remis aux seuls conteneurs minio et minio-init)")
+    lines.append("")
+    lines.append(f"Nettoyage : objet de test supprimé avec ses versions par le compte d'administration (code {blocs.get('NETTOYAGE', '?').split()[-1]}).")
+    section(lines, "Lecture")
+    lines += ["Le compte utilisé par l'application dépose et relit les sauvegardes, mais ne peut pas les supprimer, et l'application",
+              "ne détient pas les identifiants administrateur de MinIO : un serveur compromis ne peut pas effacer la copie hors site (SEC-11). Le compartiment est versionné : une réécriture garde la",
+              "version précédente. La rétention (35 jours) est appliquée par MinIO lui-même, pas par l'application."]
+    save("30-copie-hors-site-minio", "SEC-11", "Copie hors site : le compte de l'application ne peut pas supprimer", lines)
+
+
+def proof_maintenance_notice() -> None:
+    dsi_id = sql_value("SELECT id FROM users WHERE email = 'dsi@demo.medlink.tn';")
+    dsi = staff("dsi@demo.medlink.tn")
+    depuis = id_journal()
+    dsi.visit("/dsi/maintenance")
+    confirmer_totp(dsi)
+    maintenant = datetime.datetime.now(TUNIS).replace(second=0, microsecond=0)
+    saisie = lambda heures: (maintenant + datetime.timedelta(hours=heures)).strftime("%Y-%m-%dT%H:%M")
+    avant = sql_value("SELECT count(*) FROM maintenances;")
+    lines = [f"DSI (dsi@demo.medlink.tn), ré-authentifié par code TOTP ; il est {maintenant:%d/%m/%Y %H:%M} à Tunis", ""]
+
+    section(lines, "1. Annonce d'une maintenance qui commence dans 47 h : refusée par l'application")
+    r = dsi.envoyer("POST", "/dsi/maintenance", {"debut": saisie(47), "fin": saisie(49), "message": "Essai de préavis trop court."})
+    lines.append(f"  debut={saisie(47)} fin={saisie(49)} (heure de Tunis) → REFUS : {erreur(r['corps'], 'debut')}")
+    lines.append(f"  Maintenances en base : {avant} avant, {sql_value('SELECT count(*) FROM maintenances;')} après")
+
+    section(lines, "2. La même annonce écrite directement en SQL : refusée par PostgreSQL")
+    lines.append(psql("BEGIN; INSERT INTO maintenances (debut, fin, message, annoncee_par_user_id) VALUES "
+                      f"(now() + interval '47 hours', now() + interval '49 hours', 'Essai direct en SQL', {dsi_id}); ROLLBACK;"))
+
+    section(lines, "3. Annonce à 72 h : acceptée, le bandeau s'affiche pour tous")
+    r = dsi.envoyer("POST", "/dsi/maintenance", {"debut": saisie(72), "fin": saisie(74),
+                                                 "message": "Démonstration : maintenance annoncée puis annulée."})
+    nouvelle = sql_value("SELECT max(id) FROM maintenances;")
+    lines.append(f"  debut={saisie(72)} fin={saisie(74)} → HTTP {r['status']}, maintenance n° {nouvelle} enregistrée")
+    lines.append(psql("SELECT id, debut, fin, message, created_at::timestamp(0) AS annoncee_le, debut - created_at AS preavis "
+                      f"FROM maintenances WHERE id = {nouvelle};"))
+    bandeau = Browser.page(Browser().get("/login")[1]).get("props", {}).get("maintenance") or {}
+    lines.append(f"  Page de connexion, sans être connecté : bandeau « {bandeau.get('message')} » ({bandeau.get('debut')} → {bandeau.get('fin')})")
+
+    section(lines, "4. Annulation : le bandeau revient à la maintenance déjà annoncée")
+    r = dsi.envoyer("POST", f"/dsi/maintenance/{nouvelle}/annuler", {}, suivre=False)
+    lines.append(f"  POST /dsi/maintenance/{nouvelle}/annuler → HTTP {r['status']} ; annulée le "
+                 f"{sql_value(f'SELECT annulee_le::timestamp(0) FROM maintenances WHERE id = {nouvelle};')} (UTC)")
+    bandeau = Browser.page(Browser().get("/login")[1]).get("props", {}).get("maintenance") or {}
+    lines.append(f"  Page de connexion : bandeau « {bandeau.get('message')} » ({bandeau.get('debut')} → {bandeau.get('fin')})")
+    section(lines, "Journal d'audit")
+    lines.append(journal_depuis(depuis, "a.action LIKE 'maintenance.%' OR a.action LIKE 'reauth.%'"))
+    psql(f"DELETE FROM maintenances WHERE id = {nouvelle} AND annulee_le IS NOT NULL;")
+    lines.append(f"Nettoyage : maintenance n° {nouvelle} de la démonstration retirée de la table.")
+    section(lines, "Lecture")
+    lines += ["Une maintenance s'annonce au moins 48 h à l'avance (SEC-09) : l'application refuse un préavis plus court avec un",
+              "message clair, et une contrainte CHECK de PostgreSQL (debut >= created_at + 48 h) le refuse aussi en SQL direct.",
+              "Le bandeau s'affiche pour tous dès l'annonce, page de connexion comprise ; l'annonce exige un code TOTP récent."]
+    save("31-maintenance-preavis", "SEC-09", "Maintenance annoncée au moins 48 h à l'avance", lines)
+
+
+def proof_forged_ids() -> None:
+    valeurs = ["abc", "-1", "99999999999999999999", "1;DROP"]
+    cibles, exclues = [], []
+    for route in routes_application():
+        parametres = re.findall(r"\{(\w+)\??\}", route["uri"])
+        if not parametres:
+            continue
+        if {"token", "hash"} & set(parametres):
+            exclues.append(route)
+            continue
+        role = next((m.split(":", 1)[1] for m in route["middleware"] if m.startswith("role:")), None)
+        cibles.append((route["method"].split("|")[0], route["uri"], role))
+    sessions = {"administratif": staff("admin.sousse@demo.medlink.tn"), "dsi": staff("dsi@demo.medlink.tn"),
+                "praticien": staff("dr.benali@demo.medlink.tn"), "patient": Browser()}
+    sessions["patient"].login("patient@demo.medlink.tn", DEMO_STAFF_PASSWORD)
+    lines = [f"{len(cibles)} routes à paramètre, chacune appelée dans la session de son rôle avec 4 identifiants forgés", ""]
+    lines.append("Valeurs envoyées à la place de l'identifiant : " + ", ".join(f"« {v} »" for v in valeurs))
+    entetes = ["abc", "-1", "99…9 (20)", "1;DROP"]
+    section(lines, "Statut HTTP obtenu pour chaque valeur")
+    lines.append(f"{'Méthode':<7} {'Route':<59} {'Rôle':<13} " + "  ".join(f"{v:>9}" for v in entetes))
+    bilan = collections.Counter()
+    for methode, uri, role in sorted(cibles, key=lambda c: c[1]):
+        statuts = []
+        for valeur in valeurs:
+            chemin = "/" + re.sub(r"\{\w+\??\}", valeur, uri)
+            reponse = sessions[role].envoyer(methode, chemin, {} if methode != "GET" else None, suivre=False)
+            statuts.append(reponse["status"])
+            bilan[reponse["status"]] += 1
+        lines.append(f"{methode:<7} /{uri:<58} {role:<13} " + "  ".join(f"{s:>9}" for s in statuts))
+    section(lines, "Bilan par statut")
+    for statut, nombre in sorted(bilan.items()):
+        lines.append(f"  HTTP {statut} : {nombre} requêtes{'  ✓' if statut == 404 else '  ✗'}")
+    lines.append(f"  HTTP 500 : {bilan.get(500, 0)} requête  {'✓ aucune' if not bilan.get(500) else '✗'}")
+    lines.append("")
+    lines.append("Hors du périmètre : les liens d'authentification à jeton ou à empreinte, protégés par leur signature : "
+                 + ", ".join(f"/{r['uri']}" for r in exclues) + ".")
+    section(lines, "Lecture")
+    lines += ["Tout identifiant de route est contraint globalement à un entier de 1 à 18 chiffres (Route::patterns) : une valeur",
+              "forgée, négative, trop longue ou porteuse de SQL ne correspond à aucune route. La réponse est un 404 avant tout",
+              "contrôleur et toute requête en base : jamais d'erreur 500, ni de fuite d'existence (A01, A03)."]
+    save("32-identifiants-forges", "A01 · A03", "Identifiants forgés sur toutes les routes à paramètre : toujours 404", lines)
+
+
 def proof_quality() -> None:
     lines = ["$ composer test   (Pint + PHPStan niveau 7 + Pest)", ""]
     out = run(["docker", "compose", "exec", "-T", "app", "composer", "test"])
@@ -1131,14 +1782,17 @@ if __name__ == "__main__":
     print("Préparation des données de démonstration…")
     prepare()
     print("Génération des preuves :")
-    # « python3 scripts/preuves.py 19 21 » : seulement les preuves demandées (sous-projets 3 et 4).
+    # « python3 scripts/preuves.py 19 21 » : seulement les preuves demandées (sous-projets 3 à 5).
     rendez_vous = {"15": proof_concurrent_booking, "16": proof_appointment_idor,
                    "17": proof_reason_encrypted, "18": proof_booking_rules,
                    "19": proof_therapeutic_relation, "20": proof_report_versions, "21": proof_antivirus,
                    "22": proof_encrypted_files, "23": proof_document_access}
+    back_office = {"24": proof_account_creation, "25": proof_separation_of_duties, "26": proof_audit_journal,
+                   "27": proof_burst_alert, "28": proof_anonymised_export, "29": proof_encrypted_backup,
+                   "30": proof_offsite_rights, "31": proof_maintenance_notice, "32": proof_forged_ids}
     if sys.argv[1:]:
         for numero in sys.argv[1:]:
-            rendez_vous[numero]()
+            {**rendez_vous, **back_office}[numero]()
         sys.exit(0)
     proof_headers()
     proof_encryption()
@@ -1154,7 +1808,7 @@ if __name__ == "__main__":
     proof_referentiel_access()
     proof_availability_idor()
     proof_agenda_limits()
-    for preuve in rendez_vous.values():
+    for preuve in [*rendez_vous.values(), *back_office.values()]:
         preuve()
     proof_quality()
     print(f"Terminé : {OUT.relative_to(ROOT)}")

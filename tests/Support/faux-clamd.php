@@ -6,6 +6,7 @@
  *   ok     → « stream: OK »
  *   found  → « stream: Eicar-Test-Signature FOUND »
  *   muet   → ne répond jamais (délai dépassé côté client)
+ * À la commande zPING, il répond « PONG » (sauf en mode muet).
  * Le nombre de morceaux reçus est écrit dans le fichier passé en second argument.
  */
 
@@ -18,6 +19,12 @@ fflush(STDOUT);
 $client = stream_socket_accept($serveur, 10) or exit(1);
 $commande = fread($client, 10);
 $morceaux = 0;
+
+if ($commande === "zPING\0") {
+    $mode === 'muet' ? sleep(5) : fwrite($client, "PONG\0");
+    fclose($client);
+    exit(0);
+}
 
 while ($commande === "zINSTREAM\0") {
     $entete = stream_get_contents($client, 4);
