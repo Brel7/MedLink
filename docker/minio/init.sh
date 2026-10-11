@@ -1,18 +1,58 @@
 #!/bin/sh
 # Initialisation du stockage hors site (SEC-11), relancée sans effet de bord à chaque démarrage :
 #  - compartiment versionné : un objet réécrit garde sa version précédente ;
-#  - cycle de vie de 35 jours (7 quotidiennes + 4 hebdomadaires, appliqué par MinIO, pas par l'application) ;
+#  - cycle de vie appliqué par MinIO, pas par l'application : chaque version est gardée 35 jours, et les objets
+#    des tests (préfixe tests/) un jour, ce qui évite aux tests tout identifiant administrateur ;
 #  - compte applicatif limité au dépôt et à la relecture : il ne peut ni supprimer ni changer les règles.
+# Les identifiants administrateur viennent des secrets Docker Compose (/run/secrets), jamais du .env.
 set -eu
 
-until mc alias set medlink http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do
+secret() {
+    if [ ! -f "/run/secrets/$1" ] || [ -z "$(tr -d '[:space:]' < "/run/secrets/$1")" ]; then
+        echo "Secret $1 absent ou vide. Créer le fichier ~/.medlink/$1 sur l'hôte" \
+            "(si Docker a créé un dossier à sa place, le supprimer d'abord), voir README." >&2
+        exit 1
+    fi
+    cat "/run/secrets/$1"
+}
+
+administrateur=$(secret minio-root-user)
+mot_de_passe=$(secret minio-root-password)
+
+# Un premier démarrage de MinIO peut prendre près d'une minute : on attend au plus trois minutes.
+limite=$(($(date +%s) + 180))
+until mc alias set medlink http://minio:9000 "$administrateur" "$mot_de_passe" >/dev/null 2>&1; do
+    if [ "$(date +%s)" -ge "$limite" ]; then
+        echo "MinIO injoignable, ou identifiants administrateur refusés (fichiers ~/.medlink/minio-root-*)." >&2
+        exit 1
+    fi
     sleep 1
 done
 
 mc mb --ignore-existing "medlink/$BACKUP_S3_BUCKET"
 mc version enable "medlink/$BACKUP_S3_BUCKET"
-mc ilm rule ls "medlink/$BACKUP_S3_BUCKET" 2>/dev/null | grep -q "35" \
-    || mc ilm rule add --expire-days 35 --noncurrent-expire-days 35 "medlink/$BACKUP_S3_BUCKET"
+
+# Configuration complète remplacée à chaque lancement (identifiants de règle fixes) : ni test d'existence,
+# ni règle en double. L'image de mc n'a pas grep.
+mc ilm rule import "medlink/$BACKUP_S3_BUCKET" <<'EOF'
+{
+  "Rules": [
+    {
+      "ID": "sauvegardes-35-jours",
+      "Status": "Enabled",
+      "Expiration": { "Days": 35 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 35 }
+    },
+    {
+      "ID": "tests-1-jour",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "tests/" },
+      "Expiration": { "Days": 1 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 1 }
+    }
+  ]
+}
+EOF
 
 cat > /tmp/medlink-sauvegardes.json <<EOF
 {
