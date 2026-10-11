@@ -1,12 +1,14 @@
 <?php
 
 use App\Administration\ReauthentificationTotp;
+use App\Alertes\AnalyseurAlertes;
 use App\Enums\Role;
 use App\Models\Alerte;
 use App\Models\AuditLog;
 use App\Models\RegleAlerte;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /** DSI-03 : écran des alertes, traitement avec note et seuils modifiables après ré-authentification TOTP. */
@@ -24,6 +26,8 @@ beforeEach(function () {
         ...$attributs,
     ]);
     $this->regle = fn (string $code) => RegleAlerte::where('code', $code)->sole();
+    // Saisie complète de la règle de connexion inhabituelle, aux valeurs initiales.
+    $this->plage = ['active' => 1, 'debut' => '06:00', 'fin' => '22:00', 'historique_jours' => 90];
 });
 
 it('lists alerts, unresolved first', function () {
@@ -127,17 +131,142 @@ it('disables and enables a rule, logging the change', function () {
         ->and(AuditLog::where('action', 'alert_rule.updated')->sole()->context['changes'])->toBe(['active' => [true, false]]);
 });
 
-it('only toggles the unusual login rule, which has no threshold', function () {
+it('refuses a threshold or a window for the unusual login rule', function () {
     $regle = ($this->regle)('connexion_inhabituelle');
 
     $this->actingAs($this->dsi)->withSession($this->confirme)
-        ->patch(route('dsi.alertes.rules.update', $regle), ['seuil' => 5, 'fenetre_minutes' => 5, 'active' => 1])
+        ->patch(route('dsi.alertes.rules.update', $regle), [...$this->plage, 'seuil' => 5, 'fenetre_minutes' => 5])
         ->assertSessionHasErrors(['seuil', 'fenetre_minutes']);
 
     $this->actingAs($this->dsi)->withSession($this->confirme)
-        ->patch(route('dsi.alertes.rules.update', $regle), ['active' => 0])->assertRedirect();
+        ->patch(route('dsi.alertes.rules.update', $regle), [...$this->plage, 'active' => 0])->assertRedirect();
 
     expect($regle->refresh()->active)->toBeFalse()->and($regle->seuil)->toBeNull();
+});
+
+it('refuses hours or history on a threshold rule', function () {
+    $regle = ($this->regle)('rafale_dossiers');
+
+    $this->actingAs($this->dsi)->withSession($this->confirme)
+        ->patch(route('dsi.alertes.rules.update', $regle), ['seuil' => 20, 'fenetre_minutes' => 10, 'active' => 1, 'debut' => '07:00', 'fin' => '20:00', 'historique_jours' => 30])
+        ->assertSessionHasErrors(['debut', 'fin', 'historique_jours']);
+
+    expect($regle->refresh()->parametres)->toBe([]);
+});
+
+it('sets the hours and history of the unusual login rule after reauth, logging each change', function () {
+    $regle = ($this->regle)('connexion_inhabituelle');
+
+    $this->actingAs($this->dsi)->withSession($this->confirme)
+        ->patch(route('dsi.alertes.rules.update', $regle), ['active' => 1, 'debut' => '06:00', 'fin' => '00:00', 'historique_jours' => 30])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    $regle->refresh();
+    expect($regle->parametres)->toMatchArray(['debut' => '06:00', 'fin' => '00:00', 'historique_jours' => 30])
+        ->and($regle->active)->toBeTrue()
+        ->and($regle->updated_by_user_id)->toBe($this->dsi->id);
+
+    $ligne = AuditLog::where('action', 'alert_rule.updated')->sole();
+    expect($ligne->user_id)->toBe($this->dsi->id)
+        ->and($ligne->subject_id)->toBe((string) $regle->id)
+        ->and($ligne->context['regle'])->toBe('connexion_inhabituelle')
+        ->and($ligne->context['changes'])->toBe(['fin' => ['22:00', '00:00'], 'historique_jours' => [90, 30]]);
+
+    $this->actingAs($this->dsi)->get(route('dsi.alertes.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('regles.0.code', 'rafale_dossiers')->where('regles.0.debut', null)
+            ->where('regles.2.code', 'connexion_inhabituelle')
+            ->where('regles.2.debut', '06:00')->where('regles.2.fin', '00:00')->where('regles.2.historiqueJours', 30));
+});
+
+it('does not log an unusual login rule update that changes nothing', function () {
+    $regle = ($this->regle)('connexion_inhabituelle');
+
+    $this->actingAs($this->dsi)->withSession($this->confirme)
+        ->patch(route('dsi.alertes.rules.update', $regle), $this->plage)->assertSessionHasNoErrors();
+
+    expect(AuditLog::where('action', 'alert_rule.updated')->count())->toBe(0)
+        ->and($regle->refresh()->updated_by_user_id)->toBeNull();
+});
+
+it('asks for the code before changing the hours', function () {
+    $regle = ($this->regle)('connexion_inhabituelle');
+
+    $this->actingAs($this->dsi)
+        ->patch(route('dsi.alertes.rules.update', $regle), [...$this->plage, 'debut' => '00:00'])
+        ->assertRedirect(route('dsi.reauth.show'));
+
+    expect($regle->refresh()->parametres['debut'])->toBe('06:00');
+});
+
+it('rejects invalid hours or history', function (array $saisie, string $champ) {
+    $regle = ($this->regle)('connexion_inhabituelle');
+
+    $this->actingAs($this->dsi)->withSession($this->confirme)
+        ->patch(route('dsi.alertes.rules.update', $regle), [...$this->plage, ...$saisie])
+        ->assertSessionHasErrors($champ);
+
+    $this->actingAs($this->dsi)->withSession($this->confirme)
+        ->patchJson(route('dsi.alertes.rules.update', $regle), [...$this->plage, ...$saisie])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors($champ);
+
+    expect($regle->refresh()->parametres)->toMatchArray(['debut' => '06:00', 'fin' => '22:00', 'historique_jours' => 90])
+        ->and(AuditLog::where('action', 'alert_rule.updated')->count())->toBe(0);
+})->with([
+    'début sans zéro' => [['debut' => '6:00'], 'debut'],
+    'début 24:00' => [['debut' => '24:00'], 'debut'],
+    'début minutes 60' => [['debut' => '05:60'], 'debut'],
+    'début avec secondes' => [['debut' => '06:00:00'], 'debut'],
+    'début texte' => [['debut' => 'midi'], 'debut'],
+    'début tableau' => [['debut' => ['06:00']], 'debut'],
+    'début absent' => [['debut' => null], 'debut'],
+    'fin texte' => [['fin' => '22h'], 'fin'],
+    'fin tableau' => [['fin' => ['22:00']], 'fin'],
+    'historique nul' => [['historique_jours' => 0], 'historique_jours'],
+    'historique trop long' => [['historique_jours' => 366], 'historique_jours'],
+    'historique décimal' => [['historique_jours' => 2.5], 'historique_jours'],
+    'historique texte' => [['historique_jours' => 'trois mois'], 'historique_jours'],
+    'historique tableau' => [['historique_jours' => [30]], 'historique_jours'],
+    'historique absent' => [['historique_jours' => null], 'historique_jours'],
+]);
+
+it('accepts the limits of the history', function (int $jours) {
+    $regle = ($this->regle)('connexion_inhabituelle');
+
+    $this->actingAs($this->dsi)->withSession($this->confirme)
+        ->patch(route('dsi.alertes.rules.update', $regle), [...$this->plage, 'historique_jours' => $jours])
+        ->assertSessionHasNoErrors();
+
+    expect($regle->refresh()->parametres['historique_jours'])->toBe($jours);
+})->with([1, 365]);
+
+it('applies the new hours and history to the detection', function () {
+    $regle = ($this->regle)('connexion_inhabituelle');
+    $praticien = userWithRole(Role::Praticien);
+    $nuit = CarbonImmutable::parse('2026-10-15 23:30:00', 'Africa/Tunis');
+    // Dernière connexion depuis la même adresse il y a 45 jours : connue sur 90 jours, inconnue sur 30.
+    AuditLog::factory()->par($praticien)->create(['action' => 'auth.login', 'ip' => '10.0.0.1', 'created_at' => $nuit->subDays(45)->utc()]);
+    AuditLog::factory()->par($praticien)->create(['action' => 'auth.login', 'ip' => '10.0.0.1', 'created_at' => $nuit->utc()]);
+    Notification::fake();
+    $this->travelTo($nuit->addMinute());
+    $confirme = [ReauthentificationTotp::SESSION => now()->getTimestamp()];
+
+    $this->actingAs($this->dsi)->withSession($confirme)
+        ->patch(route('dsi.alertes.rules.update', $regle), ['active' => 1, 'debut' => '06:00', 'fin' => '00:00', 'historique_jours' => 90])
+        ->assertSessionHasNoErrors();
+
+    // 23:30 est dans la plage 06:00–00:00 et l'adresse est connue : rien.
+    expect(app(AnalyseurAlertes::class)->analyser(CarbonImmutable::now()))->toBe(0);
+
+    $this->actingAs($this->dsi)->withSession($confirme)
+        ->patch(route('dsi.alertes.rules.update', $regle), ['active' => 1, 'debut' => '06:00', 'fin' => '00:00', 'historique_jours' => 30])
+        ->assertSessionHasNoErrors();
+
+    // Historique réduit à 30 jours : l'adresse n'y figure plus, seule l'adresse est en cause.
+    expect(app(AnalyseurAlertes::class)->analyser(CarbonImmutable::now()))->toBe(1)
+        ->and(Alerte::sole()->details)->toMatchArray(['motifs' => ['ip'], 'historique_jours' => 30]);
 });
 
 it('does not log a rule update that changes nothing', function () {

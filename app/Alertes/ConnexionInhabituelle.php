@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Connexion inhabituelle : connexion réussie (`auth.login`) d'un compte du personnel hors de la plage horaire
  * (heure de Tunis, la plage peut traverser minuit) ou depuis une adresse IP absente de ses connexions des
- * `historique_jours` derniers jours. Les patients ne sont jamais concernés.
+ * `historique_jours` derniers jours. Plage et historique sont réglés par le DSI (`parametres` de la règle).
+ * Les patients ne sont jamais concernés.
  *
  * Un compte sans aucune connexion antérieure n'a pas d'habitudes à comparer : seule l'heure est jugée,
  * sinon chaque nouveau compte déclencherait une alerte à sa première connexion.
@@ -26,10 +27,10 @@ class ConnexionInhabituelle implements Regle
 
     public function evaluer(RegleAlerte $regle, CarbonImmutable $maintenant): array
     {
-        $parametres = $regle->parametres;
-        $debut = self::minutes((string) ($parametres['debut'] ?? config('medlink.alertes.connexion_inhabituelle.debut')));
-        $fin = self::minutes((string) ($parametres['fin'] ?? config('medlink.alertes.connexion_inhabituelle.fin')));
-        $historique = (int) ($parametres['historique_jours'] ?? config('medlink.alertes.connexion_inhabituelle.historique_jours'));
+        $parametres = $regle->parametresConnexion();
+        $debut = self::minutes($parametres['debut']);
+        $fin = self::minutes($parametres['fin']);
+        $historique = $parametres['historique_jours'];
         $fuseau = (string) config('medlink.agenda.timezone');
 
         $connexions = AuditLog::query()
@@ -71,10 +72,17 @@ class ConnexionInhabituelle implements Regle
         return $constats;
     }
 
-    /** Plage [début, fin[ en minutes depuis minuit ; si la fin précède le début, la plage traverse minuit. */
+    /**
+     * Plage [début, fin[ en minutes depuis minuit ; si la fin précède le début, la plage traverse minuit.
+     * Début et fin égaux : toute la journée (aucune heure n'est inhabituelle, seule l'adresse IP est jugée).
+     */
     private static function dansLaPlage(int $minute, int $debut, int $fin): bool
     {
-        if ($debut <= $fin) {
+        if ($debut === $fin) {
+            return true;
+        }
+
+        if ($debut < $fin) {
             return $minute >= $debut && $minute < $fin;
         }
 

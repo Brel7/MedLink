@@ -4,6 +4,7 @@ namespace App\Audit;
 
 use App\Models\AuditLog;
 use App\Models\Patient;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -25,7 +26,7 @@ class ConsultationJournal
         $requete = AuditLog::query()->with('user:id,email');
 
         if (isset($filtres['email'])) {
-            $requete->whereHas('user', fn (Builder $q) => $q->where('email', 'ilike', '%'.addcslashes($filtres['email'], '%_\\').'%'));
+            $this->filtrerParEmail($requete, $filtres['email']);
         }
 
         if (isset($filtres['dossier'])) {
@@ -50,6 +51,25 @@ class ConsultationJournal
         }
 
         return $requete->orderByDesc('id')->paginate(self::PAR_PAGE)->withQueryString();
+    }
+
+    /**
+     * Les comptes dont l'email contient la saisie, comme auteur de la ligne ou comme sujet : un échec de connexion
+     * ou un verrouillage n'a pas d'auteur, et un rôle attribué ou un MFA réinitialisé a pour auteur l'administratif
+     * ou le DSI ; dans ces lignes, c'est le compte visé qui est le sujet. `subject_id` est une chaîne : l'identifiant
+     * du compte y est comparé en texte.
+     *
+     * @param  Builder<AuditLog>  $requete
+     */
+    private function filtrerParEmail(Builder $requete, string $email): void
+    {
+        $comptes = fn () => User::query()->where('email', 'ilike', '%'.addcslashes($email, '%_\\').'%');
+
+        $requete->where(fn (Builder $q) => $q
+            ->whereIn('user_id', $comptes()->select('id'))
+            ->orWhere(fn (Builder $sujet) => $sujet
+                ->where('subject_type', (new User)->getMorphClass())
+                ->whereIn('subject_id', $comptes()->selectRaw('id::text'))));
     }
 
     /**
