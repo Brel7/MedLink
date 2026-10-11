@@ -1,5 +1,6 @@
 <?php
 
+use App\Administration\ReauthentificationTotp;
 use App\Audit\AuditResult;
 use App\Audit\LibellesActions;
 use App\Enums\Role;
@@ -43,11 +44,12 @@ it('filters by email, action domain, result and period', function () {
     $autre = User::factory()->create(['email' => 'autre@medlink.tn']);
     $debut = now('Africa/Tunis')->startOfDay()->subDays(3);
 
-    $cible = AuditLog::factory()->par($karim)->create(['action' => 'auth.login_failed', 'result' => AuditResult::Failed, 'created_at' => $debut->copy()->addHours(2)->utc()]);
+    // Les échecs de connexion n'ont pas d'auteur : le compte visé est le sujet de la ligne (comme Fortify les écrit).
+    $cible = AuditLog::factory()->connexionEchouee($karim)->create(['created_at' => $debut->copy()->addHours(2)->utc()]);
     AuditLog::factory()->par($karim)->create(['action' => 'auth.login', 'created_at' => $debut->copy()->addHours(2)->utc()]);
-    AuditLog::factory()->par($autre)->create(['action' => 'auth.login_failed', 'result' => AuditResult::Failed, 'created_at' => $debut->copy()->addHours(2)->utc()]);
-    AuditLog::factory()->par($karim)->create(['action' => 'auth.login_failed', 'result' => AuditResult::Failed, 'created_at' => $debut->copy()->subMinute()->utc()]);
-    AuditLog::factory()->par($karim)->create(['action' => 'auth.login_failed', 'result' => AuditResult::Failed, 'created_at' => $debut->copy()->addDays(2)->utc()]);
+    AuditLog::factory()->connexionEchouee($autre)->create(['created_at' => $debut->copy()->addHours(2)->utc()]);
+    AuditLog::factory()->connexionEchouee($karim)->create(['created_at' => $debut->copy()->subMinute()->utc()]);
+    AuditLog::factory()->connexionEchouee($karim)->create(['created_at' => $debut->copy()->addDays(2)->utc()]);
 
     $filtres = [
         'email' => 'KARIM.test',
@@ -64,6 +66,45 @@ it('filters by email, action domain, result and period', function () {
     // Action exacte : seul « auth.login » ressort.
     $this->actingAs($this->dsi)->get(route('dsi.journal.index', ['action' => 'auth.login']))
         ->assertInertia(fn (Assert $page) => $page->where('entrees.data.0.action', 'auth.login')->where('entrees.data.0.libelle', LibellesActions::libelle('auth.login')));
+});
+
+it('finds by email what the account did and what it underwent', function () {
+    $karim = userWithRole(Role::Praticien, ['email' => 'dr.karim@medlink.tn']);
+    $autre = userWithRole(Role::Praticien, ['email' => 'dr.autre@medlink.tn']);
+    $derniere = fn () => (int) AuditLog::query()->max('id');
+
+    // Action faite par le compte : il en est l'auteur.
+    AuditLog::factory()->dossierConsulte(7, $karim)->create();
+
+    // Échecs de connexion jusqu'au verrouillage, par le vrai formulaire : ni auteur, le compte est le sujet.
+    foreach (range(1, 5) as $essai) {
+        $this->post(route('login.store'), ['email' => 'dr.karim@medlink.tn', 'password' => 'pas-le-bon']);
+    }
+
+    // Bruit : échec d'un autre compte, échec d'une adresse inconnue qui ressemble au filtre,
+    // ligne dont le sujet n'est pas un compte mais porte le même identifiant.
+    $this->post(route('login.store'), ['email' => 'dr.autre@medlink.tn', 'password' => 'pas-le-bon']);
+    $echecAutre = $derniere();
+    $this->post(route('login.store'), ['email' => 'dr.karim.inconnu@medlink.tn', 'password' => 'pas-le-bon']);
+    $echecInconnu = $derniere();
+    $homonyme = AuditLog::factory()->dossierConsulte($karim->id, $autre)->create();
+
+    // Action subie : le DSI réinitialise son MFA (auteur : le DSI).
+    $this->actingAs($this->dsi)->withSession([ReauthentificationTotp::SESSION => now()->getTimestamp()])
+        ->post(route('dsi.roles.reset-mfa', $karim))->assertRedirect();
+
+    $this->actingAs($this->dsi)->get(route('dsi.journal.index', ['email' => 'DR.KARIM']))
+        ->assertOk()
+        ->assertInertia(function (Assert $page) use ($echecAutre, $echecInconnu, $homonyme) {
+            $lignes = collect($page->toArray()['props']['entrees']['data']);
+
+            expect($lignes->countBy('action')->all())->toMatchArray([
+                'mfa.reset' => 1, 'auth.locked' => 1, 'auth.login_failed' => 5, 'dossier.viewed' => 1,
+            ])
+                ->and($lignes)->toHaveCount(8)
+                ->and(array_intersect($lignes->pluck('id')->all(), [$echecAutre, $echecInconnu, $homonyme->id]))->toBe([])
+                ->and($lignes->pluck('action')->first())->toBe('mfa.reset');
+        });
 });
 
 it('treats the end date as the whole Tunis day', function () {

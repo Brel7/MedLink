@@ -39,6 +39,19 @@ class AuditLogFactory extends Factory
         return $this->state(['user_id' => $user->id]);
     }
 
+    /** Échec de connexion sur un compte existant (même forme que Fortify) : sans auteur, le compte est le sujet. */
+    public function connexionEchouee(User $compte): static
+    {
+        return $this->state([
+            'user_id' => null,
+            'action' => 'auth.login_failed',
+            'subject_type' => $compte->getMorphClass(),
+            'subject_id' => (string) $compte->id,
+            'result' => AuditResult::Failed,
+            'context' => ['reason' => 'wrong_password'],
+        ]);
+    }
+
     /** Consultation d'un dossier par un praticien (même forme que le contrôleur). */
     public function dossierConsulte(Patient|int $patient, ?User $par = null): static
     {
