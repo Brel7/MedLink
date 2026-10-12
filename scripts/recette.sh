@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Environnement de recette MedLink (pile « comme en production » derrière le WAF, https://medlink.localhost:8443).
+#   scripts/recette.sh init     certificats mkcert et secrets dans ~/.medlink/recette (jamais écrasés)
+# À lancer depuis WSL, à la racine du dépôt. Aucune valeur de secret n'est jamais affichée.
+set -euo pipefail
+
+RACINE="$(cd "$(dirname "$0")/.." && pwd)"
+SECRETS="$HOME/.medlink/recette"
+CERTS="$SECRETS/certs"
+CLE_DEMO="$HOME/medlink-hors-depot/cles/sauvegarde-demo.txt"
+CLE_RECETTE="$HOME/medlink-hors-depot/cles/sauvegarde-recette.txt"
+ESPACE_MIN_GO=5
+
+erreur() { echo "recette : $*" >&2; exit 1; }
+
+verifier_espace() {
+    local libre
+    libre=$(df --output=avail -BG /mnt/c | tail -1 | tr -dc '0-9')
+    [ "${libre:-0}" -ge "$ESPACE_MIN_GO" ] \
+        || erreur "seulement ${libre} Go libres sur C: (minimum ${ESPACE_MIN_GO} Go) : libérez de la place avant de continuer."
+}
+
+# L'autorité mkcert est celle de Windows : c'est elle que Chrome et Windows reconnaissent.
+autorite_windows() {
+    local utilisateur
+    utilisateur=$(cmd.exe /c "echo %USERNAME%" </dev/null 2>/dev/null | tr -d '\r')
+    echo "/mnt/c/Users/$utilisateur/AppData/Local/mkcert"
+}
+
+verifier_mkcert() {
+    command -v mkcert >/dev/null || erreur "mkcert absent de WSL. Installez-le sans sudo :
+  curl -fsSL -o ~/.local/bin/mkcert https://dl.filippo.io/mkcert/latest?for=linux/amd64 && chmod +x ~/.local/bin/mkcert"
+    CAROOT="$(autorite_windows)"
+    [ -f "$CAROOT/rootCA.pem" ] || erreur "autorité mkcert de Windows introuvable ($CAROOT). Dans un terminal Windows :
+  winget install FiloSottile.mkcert
+  mkcert -install"
+    export CAROOT
+}
+
+# Écrit un secret seulement s'il n'existe pas encore ; la valeur ne passe jamais par l'écran.
+secret() {
+    local nom="$1" valeur="$2"
+    if [ -s "$SECRETS/$nom" ]; then
+        return 0
+    fi
+    (umask 077 && printf '%s' "$valeur" > "$SECRETS/$nom")
+    CREES=$((CREES + 1))
+}
+
+certificat() {
+    local nom="$1"; shift
+    if [ -s "$CERTS/$nom.pem" ] && [ -s "$CERTS/$nom-key.pem" ]; then
+        return 0
+    fi
+    mkcert -cert-file "$CERTS/$nom.pem" -key-file "$CERTS/$nom-key.pem" "$@" </dev/null >/dev/null 2>&1 \
+        || erreur "mkcert n'a pas pu créer le certificat $nom."
+    CREES=$((CREES + 1))
+}
+
+cle_publique_age() {
+    if [ -f "$CLE_DEMO" ]; then
+        grep -o 'age1[0-9a-z]*' "$CLE_DEMO" | head -1
+        return
+    fi
+    if [ ! -f "$CLE_RECETTE" ]; then
+        mkdir -p "$(dirname "$CLE_RECETTE")"
+        (umask 077 && docker run --rm medlink/app:dev age-keygen </dev/null > "$CLE_RECETTE" 2>/dev/null) \
+            || erreur "impossible de créer la paire de clés age."
+    fi
+    grep -o 'age1[0-9a-z]*' "$CLE_RECETTE" | head -1
+}
+
+init() {
+    verifier_espace
+    verifier_mkcert
+    install -d -m 700 "$SECRETS" "$CERTS"
+    CREES=0
+
+    certificat medlink.localhost medlink.localhost localhost
+    certificat app app
+    certificat pgsql pgsql
+    if [ ! -s "$CERTS/rootCA.pem" ]; then
+        install -m 644 "$CAROOT/rootCA.pem" "$CERTS/rootCA.pem"   # jamais rootCA-key.pem
+        CREES=$((CREES + 1))
+    fi
+
+    secret app_key "base64:$(openssl rand -base64 32)"
+    secret files_key "base64:$(openssl rand -base64 32)"
+    secret db_password "$(openssl rand -hex 20)"
+    secret s3_secret "$(openssl rand -hex 20)"
+    secret minio-root-user "medlink-admin"
+    secret minio-root-password "$(openssl rand -hex 20)"
+    [ -s "$SECRETS/backup_recipient" ] || secret backup_recipient "$(cle_publique_age)"
+
+    chmod 700 "$SECRETS" "$CERTS"
+    find "$SECRETS" -type f ! -name rootCA.pem -exec chmod 600 {} +
+    if [ "$CREES" -eq 0 ]; then
+        echo "Recette : rien à créer, certificats et secrets déjà en place dans $SECRETS."
+    else
+        echo "Recette : $CREES élément(s) créé(s) dans $SECRETS (valeurs non affichées)."
+    fi
+}
+
+cd "$RACINE"
+case "${1:-}" in
+    init) init ;;
+    *) echo "Usage : scripts/recette.sh init" >&2; exit 2 ;;
+esac
