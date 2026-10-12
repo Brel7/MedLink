@@ -250,13 +250,17 @@ def c7() -> None:
 
 
 def c8() -> None:
+    r = subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True, text=True)
+    verifier(r.returncode == 0, f"image {IMAGE} absente : la construire avant ce contrôle")
+    # Le code de retour n'est pas lu : sous sh, « command -v » d'un outil absent sort en 127, ce qui est attendu.
     r = subprocess.run(["docker", "run", "--rm", "--entrypoint", "sh", IMAGE, "-c",
                         "cd /var/www/html; for f in .env tests node_modules .git; do [ -e $f ] && echo $f; done;"
-                        " php -m | grep -i pcov; command -v node"], capture_output=True, text=True)
-    verifier(r.returncode in (0, 1) and "No such image" not in r.stderr, f"image absente : {r.stderr.strip()[:120]}")
+                        " php -m | grep -i pcov; command -v node"], capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL)
     verifier(r.stdout.strip() == "", f"présent dans l'image : {r.stdout.split()}")
-    valeurs = [v for v in ((SECRETS / f).read_text().strip() if (SECRETS / f).is_file() else "" for f in FICHIERS_SECRETS)
-               if len(v) >= 8]
+    # minio-root-user est un identifiant fixe et documenté (medlink-admin), pas une valeur secrète.
+    valeurs = [v for v in ((SECRETS / f).read_text().strip() if (SECRETS / f).is_file() else "" for f in FICHIERS_SECRETS
+                           if f != "minio-root-user") if len(v) >= 8]
     verifier(valeurs, "secrets de recette absents")
     historique = subprocess.run(["docker", "history", "--no-trunc", IMAGE], capture_output=True, text=True).stdout
     verifier(not any(v in historique for v in valeurs), "un secret figure dans l'historique de l'image")
