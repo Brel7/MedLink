@@ -15,6 +15,7 @@ storage/*
 docs
 docker/*
 !docker/production
+scripts
 .worktrees
 graphify-out
 .superpowers

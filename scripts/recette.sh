@@ -34,7 +34,7 @@ autorite_windows() {
 verifier_mkcert() {
     command -v mkcert >/dev/null || erreur "mkcert absent de WSL. Installez-le sans sudo :
   curl -fsSL -o ~/.local/bin/mkcert https://dl.filippo.io/mkcert/latest?for=linux/amd64 && chmod +x ~/.local/bin/mkcert"
-    CAROOT="$(autorite_windows)"
+    CAROOT="$(autorite_windows)" || erreur "nom de l'utilisateur Windows introuvable (cmd.exe)."
     [ -f "$CAROOT/rootCA.pem" ] || erreur "autorité mkcert de Windows introuvable ($CAROOT). Dans un terminal Windows :
   winget install FiloSottile.mkcert
   mkcert -install"
@@ -82,19 +82,24 @@ init() {
 
     certificat medlink.localhost medlink.localhost localhost
     certificat app app
-    certificat pgsql pgsql
     if [ ! -s "$CERTS/rootCA.pem" ]; then
         install -m 644 "$CAROOT/rootCA.pem" "$CERTS/rootCA.pem"   # jamais rootCA-key.pem
         CREES=$((CREES + 1))
     fi
 
+    command -v openssl >/dev/null || erreur "openssl absent de WSL (sudo apt install openssl)."
     secret app_key "base64:$(openssl rand -base64 32)"
     secret files_key "base64:$(openssl rand -base64 32)"
     secret db_password "$(openssl rand -hex 20)"
     secret s3_secret "$(openssl rand -hex 20)"
     secret minio-root-user "medlink-admin"
     secret minio-root-password "$(openssl rand -hex 20)"
-    [ -s "$SECRETS/backup_recipient" ] || secret backup_recipient "$(cle_publique_age)"
+    if [ ! -s "$SECRETS/backup_recipient" ]; then
+        local destinataire
+        destinataire=$(cle_publique_age) || exit 1
+        [ -n "$destinataire" ] || erreur "clé publique age introuvable dans la paire de clés de sauvegarde."
+        secret backup_recipient "$destinataire"
+    fi
 
     chmod 700 "$SECRETS" "$CERTS"
     find "$SECRETS" -type f ! -name rootCA.pem -exec chmod 600 {} +
