@@ -31,7 +31,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HOTE, PORT_TLS, PORT_HTTP = "medlink.localhost", 8443, 8080
+HOTE, PORT_TLS, PORT_HTTP = "medlink.localhost", 8443, 8081
 BASE = f"https://{HOTE}:{PORT_TLS}"
 SECRETS = Path.home() / ".medlink" / "recette"
 CA = SECRETS / "certs" / "rootCA.pem"
@@ -154,6 +154,8 @@ def connecter(email: str, totp_requis: bool = True) -> tuple[Navigateur, str]:
         n.formulaire("POST", "/two-factor-challenge", {"code": totp(SECRET_TOTP)})
         _derniere_fenetre = int(time.time()) // 30
     fin = n.requete("GET", "/dashboard")
+    # Une erreur du relais (502) garde l'URL demandée : seul un 200 prouve que la connexion a abouti.
+    verifier(fin["status"] == 200, f"{email} : tableau de bord en HTTP {fin['status']}")
     return n, urllib.parse.urlparse(fin["url"]).path
 
 
@@ -346,7 +348,7 @@ CONTROLES = {
     "C2": ("HTTP redirigé vers HTTPS en gardant le chemin", c2),
     "C3": ("HSTS une seule fois, serveur sans version, pas de X-Powered-By", c3),
     "C4": ("WAF : injection SQL et XSS bloquées, journal sans le corps", c4),
-    "C5": ("Seuls 8443, 8080 et la console Mailpit locale publiés ; base injoignable depuis le WAF", c5),
+    "C5": ("Seuls 8443, 8081 et la console Mailpit locale publiés ; base injoignable depuis le WAF", c5),
     "C6": ("Application → PostgreSQL chiffré", c6),
     "C7": ("Fichiers sensibles introuvables, erreur sans trace", c7),
     "C8": ("Image de production sans outil de développement ni secret", c8),
