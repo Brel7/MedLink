@@ -31,6 +31,12 @@ RUN install-php-extensions intl \
     && apt-get update \
     && apt-get install -y --no-install-recommends postgresql-client-18 \
     && rm -rf /var/lib/apt/lists/*
+# Docker Compose ignore uid et mode des secrets lus depuis un fichier : www-data prend l'uid du propriétaire des
+# fichiers de ~/.medlink/recette (600), seul moyen de les lire sans les ouvrir aux autres comptes de l'hôte.
+ARG MEDLINK_UID=1000
+ARG MEDLINK_GID=1000
+RUN docker-php-serversideup-set-id www-data "${MEDLINK_UID}:${MEDLINK_GID}" \
+    && docker-php-serversideup-set-file-permissions --owner "${MEDLINK_UID}:${MEDLINK_GID}" --service fpm-nginx
 COPY docker/production/php.ini /usr/local/etc/php/conf.d/zz-medlink.ini
 COPY --chmod=755 docker/production/secrets.sh /usr/local/bin/medlink-secrets
 COPY --from=construction --chown=www-data:www-data /var/www/html /var/www/html

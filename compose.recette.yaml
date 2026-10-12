@@ -1,0 +1,249 @@
+# Environnement de recette MedLink (SEC-07) : la pile « comme en production », derrière le WAF, en HTTPS.
+# Usage : scripts/recette.sh init | construire | up | status | down | reset   (jamais docker compose à la main)
+# Adresse : https://medlink.localhost:8443 (http://…:8081 redirige). Seuls 8443, 8081 et la console Mailpit locale
+# (127.0.0.1:8026) sont publiés ; la base, MinIO et la file ne sont joignables que sur le réseau « interne ».
+name: medlink-recette
+
+x-application: &application
+    image: 'medlink/app:recette'
+    environment: &environnement
+        APP_NAME: MedLink
+        APP_URL: 'https://medlink.localhost:8443'
+        APP_LOCALE: fr
+        APP_FALLBACK_LOCALE: fr
+        APP_FAKER_LOCALE: fr_FR
+        APP_MAINTENANCE_DRIVER: file
+        BCRYPT_ROUNDS: '12'
+        HASH_DRIVER: argon2id
+        DB_CONNECTION: pgsql
+        DB_HOST: pgsql
+        DB_PORT: '5432'
+        DB_DATABASE: medlink
+        DB_USERNAME: medlink
+        DB_SSLMODE: prefer
+        SESSION_DRIVER: database
+        SESSION_LIFETIME: '15'
+        SESSION_SECURE_COOKIE: 'true'
+        SESSION_SAME_SITE: lax
+        QUEUE_CONNECTION: database
+        CACHE_STORE: database
+        FILESYSTEM_DISK: local
+        MAIL_MAILER: smtp
+        MAIL_HOST: mailpit
+        MAIL_PORT: '1025'
+        MAIL_FROM_ADDRESS: 'no-reply@medlink.tn'
+        MAIL_FROM_NAME: MedLink
+        CLAMAV_HOST: clamav
+        CLAMAV_PORT: '3310'
+        MEDLINK_PASSWORD_UNCOMPROMISED_CHECK: 'true'
+        BACKUP_S3_ENDPOINT: 'http://minio:9000'
+        BACKUP_S3_KEY: medlink-app
+        BACKUP_S3_BUCKET: medlink-sauvegardes
+        # Sous-réseau du réseau « front » (le WAF) : seuls ses en-têtes X-Forwarded-* sont crus.
+        TRUSTED_PROXIES: '172.30.10.0/24'
+        # Nginx de l'image en HTTPS seulement (8443), avec le certificat « app » signé par l'autorité mkcert.
+        SSL_MODE: full
+        SSL_CERTIFICATE_FILE: /run/secrets/cert_app
+        SSL_PRIVATE_KEY_FILE: /run/secrets/cle_app
+    secrets: [app_key, files_key, db_password, s3_secret, backup_recipient]
+    volumes:
+        - 'recette-stockage:/var/www/html/storage/app'
+    restart: unless-stopped
+
+services:
+    waf:
+        image: 'owasp/modsecurity-crs:4.30.0-nginx-202610051210'
+        user: root
+        entrypoint: ['sh', '/medlink/demarrage.sh']
+        command: ['nginx', '-g', 'daemon off;']
+        environment:
+            MODSEC_RULE_ENGINE: DetectionOnly
+            BLOCKING_PARANOIA: '1'
+            ANOMALY_INBOUND: '5'
+            ANOMALY_OUTBOUND: '4'
+            MODSEC_AUDIT_LOG_FORMAT: JSON
+            MODSEC_AUDIT_LOG_PARTS: ABFHZ
+            MODSEC_REQ_BODY_LIMIT: '12582912'
+            SSL_PORT: '8443'
+        secrets: [cert_facade, cle_facade, autorite]
+        tmpfs:
+            - '/run/medlink-tls:size=1m'
+        volumes:
+            - './docker/waf/demarrage.sh:/medlink/demarrage.sh:ro'
+            - './docker/waf/nginx/default.conf.template:/etc/nginx/templates/conf.d/default.conf.template:ro'
+            - './docker/waf/exclusions.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro'
+        ports:
+            - '8443:8443'
+            # 8081 sur l'hôte : 8080 est pris sous Windows par le listener d'Oracle XE.
+            - '8081:8080'
+        networks: [front]
+        depends_on:
+            app:
+                condition: service_healthy
+        restart: unless-stopped
+
+    app:
+        <<: *application
+        secrets: [app_key, files_key, db_password, s3_secret, backup_recipient, cert_app, cle_app, autorite]
+        networks: [front, interne]
+        depends_on:
+            pgsql:
+                condition: service_healthy
+            clamav:
+                condition: service_healthy
+            minio:
+                condition: service_started
+            mailpit:
+                condition: service_started
+
+    queue:
+        <<: *application
+        environment:
+            <<: *environnement
+            # Pas de Nginx ici : aucun certificat à charger.
+            SSL_MODE: 'off'
+        command: ['php', '/var/www/html/artisan', 'queue:work', '--tries=3', '--backoff=10']
+        stop_signal: SIGTERM
+        healthcheck:
+            test: ['CMD', 'healthcheck-queue']
+            start_period: 20s
+        networks: [interne]
+        depends_on:
+            app:
+                condition: service_healthy
+
+    # Tâches planifiées : rappels, sauvegarde quotidienne chiffrée (SEC-11), purge.
+    scheduler:
+        <<: *application
+        environment:
+            <<: *environnement
+            # Pas de Nginx ici : aucun certificat à charger.
+            SSL_MODE: 'off'
+        command: ['php', '/var/www/html/artisan', 'schedule:work']
+        stop_signal: SIGTERM
+        healthcheck:
+            test: ['CMD', 'healthcheck-schedule']
+            start_period: 20s
+        networks: [interne]
+        depends_on:
+            app:
+                condition: service_healthy
+
+    pgsql:
+        image: 'postgres:18-alpine'
+        environment:
+            POSTGRES_DB: medlink
+            POSTGRES_USER: medlink
+            POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+        secrets: [db_password]
+        volumes:
+            - 'recette-pgsql:/var/lib/postgresql'
+        networks: [interne]
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-q', '-d', 'medlink', '-U', 'medlink']
+            interval: 5s
+            retries: 10
+            timeout: 5s
+        restart: unless-stopped
+
+    # Antivirus des documents (PRA-06) : réseau « outils » pour télécharger ses signatures, aucun port publié.
+    clamav:
+        image: 'clamav/clamav:1.4'
+        volumes:
+            - 'recette-clamav:/var/lib/clamav'
+        networks: [interne, outils]
+        healthcheck:
+            test: ['CMD', 'clamdcheck.sh']
+            interval: 30s
+            retries: 10
+            start_period: 300s
+            timeout: 10s
+        restart: unless-stopped
+
+    # Site distant des sauvegardes (SEC-11) : mêmes scripts que le développement, console non publiée.
+    minio:
+        image: 'pgsty/minio:latest'
+        entrypoint: ['sh', '/serveur.sh']
+        command: ['server', '/data']
+        environment:
+            MINIO_ROOT_USER_FILE: /run/secrets/minio-root-user
+            MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio-root-password
+        secrets: [minio-root-user, minio-root-password]
+        volumes:
+            - 'recette-minio:/data'
+            - './docker/minio/serveur.sh:/serveur.sh:ro'
+        networks: [interne]
+        restart: unless-stopped
+
+    # Lancé par scripts/recette.sh up après le démarrage (profil « init ») : compartiment, cycle de vie, compte
+    # applicatif. Le secret du compte applicatif est lu dans /run/secrets, jamais passé en clair à Compose.
+    minio-init:
+        image: 'pgsty/mc:latest'
+        profiles: [init]
+        entrypoint: ['sh', '-c', 'BACKUP_S3_SECRET="$$(cat /run/secrets/s3_secret)"; export BACKUP_S3_SECRET; exec sh /init.sh']
+        environment:
+            BACKUP_S3_BUCKET: medlink-sauvegardes
+            BACKUP_S3_KEY: medlink-app
+        secrets: [minio-root-user, minio-root-password, s3_secret]
+        volumes:
+            - './docker/minio/init.sh:/init.sh:ro'
+        networks: [interne]
+        restart: 'no'
+
+    mailpit:
+        image: 'axllent/mailpit:latest'
+        ports:
+            - '127.0.0.1:8026:8025'
+        networks: [interne, outils]
+        restart: unless-stopped
+
+networks:
+    # Façade : le WAF et l'application seulement.
+    front:
+        ipam:
+            config:
+                - subnet: 172.30.10.0/24
+    # Services internes, sans accès à l'extérieur.
+    interne:
+        internal: true
+        ipam:
+            config:
+                - subnet: 172.30.20.0/24
+    # Sortie vers Internet (signatures ClamAV) et publication locale de la console Mailpit.
+    outils:
+        ipam:
+            config:
+                - subnet: 172.30.30.0/24
+
+volumes:
+    recette-pgsql:
+    recette-stockage:
+    recette-minio:
+    recette-clamav:
+
+# Fichiers de ~/.medlink/recette (dossier 700, fichiers 600), créés par scripts/recette.sh init.
+secrets:
+    app_key:
+        file: '${HOME}/.medlink/recette/app_key'
+    files_key:
+        file: '${HOME}/.medlink/recette/files_key'
+    db_password:
+        file: '${HOME}/.medlink/recette/db_password'
+    s3_secret:
+        file: '${HOME}/.medlink/recette/s3_secret'
+    backup_recipient:
+        file: '${HOME}/.medlink/recette/backup_recipient'
+    minio-root-user:
+        file: '${HOME}/.medlink/recette/minio-root-user'
+    minio-root-password:
+        file: '${HOME}/.medlink/recette/minio-root-password'
+    cert_facade:
+        file: '${HOME}/.medlink/recette/certs/medlink.localhost.pem'
+    cle_facade:
+        file: '${HOME}/.medlink/recette/certs/medlink.localhost-key.pem'
+    cert_app:
+        file: '${HOME}/.medlink/recette/certs/app.pem'
+    cle_app:
+        file: '${HOME}/.medlink/recette/certs/app-key.pem'
+    autorite:
+        file: '${HOME}/.medlink/recette/certs/rootCA.pem'

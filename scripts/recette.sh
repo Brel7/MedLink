@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Environnement de recette MedLink (pile « comme en production » derrière le WAF, https://medlink.localhost:8443).
-#   scripts/recette.sh init     certificats mkcert et secrets dans ~/.medlink/recette (jamais écrasés)
+#   scripts/recette.sh init        certificats mkcert et secrets dans ~/.medlink/recette (jamais écrasés)
+#   scripts/recette.sh construire  image de production medlink/app:recette
+#   scripts/recette.sh up          démarre la pile (données de démonstration au premier démarrage)
+#   scripts/recette.sh status      état des conteneurs et contrôles C1 (TLS) et C5 (ports)
+#   scripts/recette.sh down        arrête la pile ; reset la supprime avec ses volumes (confirmation tapée)
 # À lancer depuis WSL, à la racine du dépôt. Aucune valeur de secret n'est jamais affichée.
 set -euo pipefail
 
@@ -101,8 +105,57 @@ init() {
     fi
 }
 
+dc() { docker compose -p medlink-recette -f "$RACINE/compose.recette.yaml" "$@"; }
+
+# L'image prend l'uid de l'utilisateur courant : c'est lui qui possède les secrets (600) de ~/.medlink/recette.
+construire() {
+    verifier_espace
+    docker build --build-arg "MEDLINK_UID=$(id -u)" --build-arg "MEDLINK_GID=$(id -g)" \
+        -f "$RACINE/docker/production/Dockerfile" -t medlink/app:recette "$RACINE" </dev/null
+}
+
+up() {
+    [ -s "$SECRETS/app_key" ] || erreur "secrets absents : lancer d'abord scripts/recette.sh init."
+    docker image inspect medlink/app:recette >/dev/null 2>&1 \
+        || erreur "image medlink/app:recette absente : lancer d'abord scripts/recette.sh construire."
+    # La pile de développement occupe la mémoire de WSL et les mêmes noms de services : une seule à la fois.
+    local dev
+    dev=$(docker ps -q --filter label=com.docker.compose.project=medlink)
+    [ -z "$dev" ] || erreur "la pile de développement tourne : l'arrêter d'abord (cd $RACINE && docker compose stop)."
+    # Données d'abord : la file et le planificateur lisent des tables que les migrations créent.
+    dc up -d --wait --wait-timeout 600 pgsql clamav minio mailpit </dev/null
+    dc run --rm minio-init </dev/null >/dev/null
+    # Premier démarrage (base vide) : migrations et données de démonstration, une seule fois. Les seeders de démo
+    # ne tournent qu'en APP_ENV=local, d'où ce conteneur jetable ; l'application, elle, reste en production.
+    if [ -z "$(dc exec -T pgsql psql -U medlink -d medlink -Atc "SELECT to_regclass('public.migrations')" </dev/null)" ]; then
+        dc run --rm --no-deps -e APP_ENV=local app php artisan migrate --force --seed </dev/null
+    else
+        dc run --rm --no-deps app php artisan migrate --force </dev/null
+    fi
+    dc up -d --wait --wait-timeout 300 </dev/null
+    echo "Recette prête : https://medlink.localhost:8443"
+}
+
+status() {
+    dc ps </dev/null
+    python3 "$RACINE/scripts/controle-recette.py" --seulement C1,C5 </dev/null
+}
+
+reset() {
+    local reponse
+    echo "Supprime la base, les documents, les sauvegardes et les signatures de la recette (les secrets restent)."
+    read -r -p "Taper « reset » pour confirmer : " reponse
+    [ "$reponse" = "reset" ] || erreur "abandon, rien n'a été supprimé."
+    dc --profile init down -v </dev/null
+}
+
 cd "$RACINE"
 case "${1:-}" in
     init) init ;;
-    *) echo "Usage : scripts/recette.sh init" >&2; exit 2 ;;
+    construire) construire ;;
+    up) up ;;
+    down) dc --profile init down </dev/null ;;
+    status) status ;;
+    reset) reset ;;
+    *) echo "Usage : scripts/recette.sh init | construire | up | status | down | reset" >&2; exit 2 ;;
 esac
