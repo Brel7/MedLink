@@ -198,8 +198,9 @@ def c2() -> None:
 def c3() -> None:
     for chemin in ("/login", "/page-inexistante"):
         r = Navigateur().requete("GET", chemin)
-        hsts = r["entetes"].get_all("Strict-Transport-Security") or []
-        verifier(len(hsts) == 1, f"{chemin} : {len(hsts)} en-tête(s) HSTS")
+        for entete in ("Strict-Transport-Security", "X-Frame-Options", "X-Content-Type-Options", "Referrer-Policy"):
+            valeurs = r["entetes"].get_all(entete) or []
+            verifier(len(valeurs) == 1, f"{chemin} : {len(valeurs)} en-tête(s) {entete} {valeurs}")
         serveur = r["entetes"].get("Server", "")
         verifier(not re.search(r"\d", serveur), f"{chemin} : Server « {serveur} » expose une version")
         verifier(r["entetes"].get("X-Powered-By") is None, f"{chemin} : X-Powered-By présent")
@@ -342,7 +343,7 @@ def f5() -> None:
 CONTROLES = {
     "C1": ("HTTPS en TLS 1.3, TLS 1.2 accepté, TLS 1.0 et 1.1 refusés", c1),
     "C2": ("HTTP redirigé vers HTTPS en gardant le chemin", c2),
-    "C3": ("HSTS une seule fois, serveur sans version, pas de X-Powered-By", c3),
+    "C3": ("HSTS et en-têtes de sécurité une seule fois, serveur sans version, pas de X-Powered-By", c3),
     "C4": ("WAF : injection SQL et XSS bloquées, journal sans le corps", c4),
     "C5": ("Seuls 8443, 8081 et la console Mailpit locale publiés ; base injoignable depuis le WAF", c5),
     "C7": ("Fichiers sensibles introuvables, erreur sans trace", c7),

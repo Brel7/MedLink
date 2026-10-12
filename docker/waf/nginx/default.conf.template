@@ -37,6 +37,14 @@ server {
     proxy_hide_header Strict-Transport-Security;
     proxy_hide_header X-Powered-By;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    # Laravel et le Nginx de l'image serversideup posent tous deux ces en-têtes (X-Frame-Options DENY contre SAMEORIGIN) :
+    # la façade n'en garde qu'un, aux valeurs de Laravel, y compris sur les fichiers statiques et les refus du WAF.
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header X-Content-Type-Options;
+    proxy_hide_header Referrer-Policy;
+    add_header X-Frame-Options "DENY" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
     location / {
         proxy_pass https://app:8443;
