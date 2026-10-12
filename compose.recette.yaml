@@ -57,7 +57,9 @@ services:
         entrypoint: ['sh', '/medlink/demarrage.sh']
         command: ['nginx', '-g', 'daemon off;']
         environment:
-            MODSEC_RULE_ENGINE: DetectionOnly
+            MODSEC_RULE_ENGINE: "On"
+            # 15 routes de l'application utilisent PUT, PATCH ou DELETE (refusés par défaut par le CRS, règle 911100).
+            ALLOWED_METHODS: 'GET HEAD POST OPTIONS PUT PATCH DELETE'
             BLOCKING_PARANOIA: '1'
             ANOMALY_INBOUND: '5'
             ANOMALY_OUTBOUND: '4'
