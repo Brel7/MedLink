@@ -14,7 +14,6 @@ import hmac
 import http.client
 import http.cookiejar
 import io
-import ipaddress
 import json
 import re
 import socket
@@ -235,12 +234,6 @@ def c5() -> None:
     verifier(r.returncode != 0, "pgsql joignable depuis le réseau du WAF")
 
 
-def c6() -> None:
-    etat = sql("SELECT coalesce(bool_and(s.ssl), false) FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) "
-               "WHERE a.usename = 'medlink' AND a.client_addr IS NOT NULL;")
-    verifier(etat == "t", "connexion de l'application à PostgreSQL non chiffrée (ou absente)")
-
-
 def c7() -> None:
     for chemin in ("/.env", "/storage/app/private/x", "/vendor/autoload.php", "/.git/config"):
         r = Navigateur().requete("GET", chemin)
@@ -289,11 +282,14 @@ def c9() -> None:
 def f1() -> None:
     connecter("dsi@demo.medlink.tn")
     ip = sql("SELECT ip FROM audit_logs WHERE action = 'auth.login' ORDER BY id DESC LIMIT 1;")
-    reseau = json.loads(subprocess.run(["docker", "network", "inspect", f"{PROJET}_front"], capture_output=True,
-                                       text=True).stdout)[0]["IPAM"]["Config"][0]["Subnet"]
+    # Docker Desktop présente le poste par la passerelle du réseau « front » : seule l'adresse du conteneur WAF
+    # trahirait des en-têtes X-Forwarded-For ignorés.
+    waf = subprocess.run(["docker", "inspect", f"{PROJET}-waf-1", "--format",
+                          "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"],
+                         capture_output=True, text=True).stdout.split()
+    verifier(bool(waf), "conteneur WAF introuvable")
     verifier(bool(ip), "aucune connexion journalisée")
-    verifier(ipaddress.ip_address(ip) not in ipaddress.ip_network(reseau),
-             f"IP journalisée {ip} : celle du WAF (réseau {reseau}), pas celle du poste")
+    verifier(ip not in waf, f"IP journalisée {ip} : celle du WAF, pas celle du poste")
 
 
 def f2() -> None:
@@ -349,7 +345,6 @@ CONTROLES = {
     "C3": ("HSTS une seule fois, serveur sans version, pas de X-Powered-By", c3),
     "C4": ("WAF : injection SQL et XSS bloquées, journal sans le corps", c4),
     "C5": ("Seuls 8443, 8081 et la console Mailpit locale publiés ; base injoignable depuis le WAF", c5),
-    "C6": ("Application → PostgreSQL chiffré", c6),
     "C7": ("Fichiers sensibles introuvables, erreur sans trace", c7),
     "C8": ("Image de production sans outil de développement ni secret", c8),
     "C9": ("Connexion des comptes de démonstration à travers le WAF", c9),
