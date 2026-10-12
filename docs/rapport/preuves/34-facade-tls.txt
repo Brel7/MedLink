@@ -1,0 +1,44 @@
+Façade HTTPS de la recette (Nginx du WAF, certificat signé par l'autorité locale mkcert)
+
+### Protocoles proposés au serveur (openssl s_client)
+
+  TLS 1.0  refusé   ✓
+  TLS 1.1  refusé   ✓
+  TLS 1.2  accepté  ✓
+  TLS 1.3  accepté  ✓
+
+### $ openssl s_client -brief -CAfile rootCA.pem -connect medlink.localhost:8443
+
+  Protocol version: TLSv1.3
+  Ciphersuite: TLS_AES_256_GCM_SHA384
+  Peer certificate: O = mkcert development certificate, OU = brel@Brel
+  Verification: OK
+  Server Temp Key: X25519, 253 bits
+
+### $ curl -sI https://medlink.localhost:8443/login
+
+  HTTP/2 200 
+  content-security-policy: default-src 'self'; script-src 'self' 'nonce-4MVmH6SRqEmHD9GtIsifoiVyEUrajiHsq9676nMF'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+  strict-transport-security: max-age=31536000; includeSubDomains
+  x-frame-options: DENY
+  x-content-type-options: nosniff
+  (aucun en-tête X-Powered-By ; Server sans nom ni version)
+
+### Hôte et relais forgés par le client (empoisonnement des liens de réinitialisation)
+
+  X-Forwarded-Host: evil.example   → HTTP 302  https://medlink.localhost:8443/login  ✓
+  X-Forwarded-Prefix: /evil        → HTTP 302  https://medlink.localhost:8443/login  ✓
+  Host: evil.example               → HTTP 421  (pas de redirection)  ✓
+
+### $ curl -sI http://medlink.localhost:8081/dossier?source=preuve
+
+  HTTP/1.1 301 Moved Permanently
+  Location: https://medlink.localhost:8443/dossier?source=preuve
+
+### Lecture
+
+TLS 1.0 et 1.1 sont refusés ; TLS 1.3 est négocié par défaut, TLS 1.2 reste accepté avec les suites du profil
+Mozilla « intermediate ». HSTS est posé une seule fois, par Nginx, avec includeSubDomains ; le port HTTP ne sert
+qu'à rediriger (301) vers HTTPS en gardant le chemin et les paramètres (SEC-03, A02). Le WAF fixe lui-même l'hôte
+transmis et efface X-Forwarded-Host et X-Forwarded-Prefix ; l'application n'accepte que l'hôte d'APP_URL : un
+client ne peut pas faire pointer un lien de réinitialisation vers un autre site.

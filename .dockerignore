@@ -1,0 +1,23 @@
+# Contexte de construction de l'image de production (docker/production/Dockerfile) : ni secrets, ni historique,
+# ni dépendances locales, ni documents de travail.
+.env
+.env.*
+!.env.example
+.git
+.github
+node_modules
+vendor
+tests
+public/build
+public/hot
+bootstrap/cache/*.php
+storage/*
+docs
+docker/*
+!docker/production
+.worktrees
+graphify-out
+.superpowers
+.claude
+.remember
+*.log

@@ -36,11 +36,11 @@ docker compose exec app php artisan migrate --seed
 docker compose exec app npm run build
 ```
 
-| Service                    | Adresse                                                         |
-| -------------------------- | --------------------------------------------------------------- |
-| Application                | http://localhost:8088                                           |
-| Emails capturés (Mailpit)  | http://localhost:8025                                           |
-| PostgreSQL (depuis l'hôte) | `localhost:54320` (utilisateur `sail`, mot de passe `password`) |
+| Service                     | Adresse                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------- |
+| Application                 | http://localhost:8088                                                                             |
+| Emails capturés (Mailpit)   | http://localhost:8025                                                                             |
+| PostgreSQL (depuis l'hôte)  | `localhost:54320` (utilisateur `sail`, mot de passe `password`)                                   |
 | Console MinIO (sauvegardes) | http://localhost:9001 (compte des fichiers `~/.medlink/minio-root-user` et `minio-root-password`) |
 
 Le service `scheduler` exécute les tâches planifiées : la commande `rendez-vous:rappels` envoie toutes les 15 minutes les rappels des rendez-vous qui commencent dans les 24 h.
@@ -69,16 +69,16 @@ Tous les comptes de démonstration, sauf `nouveau.personnel`, utilisent le mot d
 
 Les comptes déjà enrôlés en double authentification partagent le secret TOTP **`JBSWY3DPEHPK3PXP`**. Ajoutez-le à Google Authenticator, Microsoft Authenticator ou FreeOTP pour obtenir les codes.
 
-| Rôle                    | Email                                | Particularité                                              |
-| ----------------------- | ------------------------------------ | ---------------------------------------------------------- |
-| Administrateur (DSI)    | `dsi@demo.medlink.tn`                | MFA enrôlée                                                |
-| Personnel administratif | `admin.sousse@demo.medlink.tn`       | MFA enrôlée                                                |
-| Personnel administratif | `admin.sfax@demo.medlink.tn`         | MFA enrôlée                                                |
-| Personnel administratif | `admin.temporaire@demo.medlink.tn`   | Mot de passe temporaire : changement imposé à la connexion |
-| Praticien               | `dr.benali@demo.medlink.tn`          | MFA enrôlée                                                |
-| Praticien               | `dr.haddad@demo.medlink.tn`          | MFA enrôlée                                                |
-| Praticien               | `praticien.sans-mfa@demo.medlink.tn` | Enrôlement MFA imposé à la première connexion              |
-| Patient                 | `patient@demo.medlink.tn`            | Dossier `ML-000100`, MFA facultative                       |
+| Rôle                    | Email                                | Particularité                                                                                                |
+| ----------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| Administrateur (DSI)    | `dsi@demo.medlink.tn`                | MFA enrôlée                                                                                                  |
+| Personnel administratif | `admin.sousse@demo.medlink.tn`       | MFA enrôlée                                                                                                  |
+| Personnel administratif | `admin.sfax@demo.medlink.tn`         | MFA enrôlée                                                                                                  |
+| Personnel administratif | `admin.temporaire@demo.medlink.tn`   | Mot de passe temporaire : changement imposé à la connexion                                                   |
+| Praticien               | `dr.benali@demo.medlink.tn`          | MFA enrôlée                                                                                                  |
+| Praticien               | `dr.haddad@demo.medlink.tn`          | MFA enrôlée                                                                                                  |
+| Praticien               | `praticien.sans-mfa@demo.medlink.tn` | Enrôlement MFA imposé à la première connexion                                                                |
+| Patient                 | `patient@demo.medlink.tn`            | Dossier `ML-000100`, MFA facultative                                                                         |
 | Personnel sans rôle     | `nouveau.personnel@demo.medlink.tn`  | Sans mot de passe connu : l'administratif en émet un temporaire (menu Comptes), puis le DSI attribue le rôle |
 
 ### Activer un compte patient
@@ -149,16 +149,16 @@ docker compose restart app queue
 ## Back-office et supervision
 
 - **Personnel administratif** (`admin.sousse@demo.medlink.tn`) :
-  - **Comptes** crée un compte du personnel (nom, email), sans rôle. Le mot de passe temporaire s'affiche une seule fois, à remettre en main propre ; il doit être changé à la première connexion. Les actions désactiver, réactiver et nouveau mot de passe temporaire demandent une confirmation. Un mot de passe temporaire n'est jamais remis à un patient, ni à un membre du personnel qui a un rôle sans second facteur enrôlé. Le DSI n'attribue un rôle qu'après la première connexion du titulaire.
-  - **Dossiers patients** crée un dossier (numéro `ML-…` attribué automatiquement), enregistre le contrôle d'identité, puis émet le code d'activation.
-  - Les pages qui affichent un mot de passe temporaire ou un code d'activation sont chiffrées dans l'historique du navigateur, et l'historique est effacé au retour et à la déconnexion : « Précédent » ne les réaffiche pas. Le navigateur ne chiffre que sur `localhost` ou en HTTPS : ouvrez l'application par http://localhost:8088.
-  - **Supervision** affiche l'activité par clinique et par période (rendez-vous pris, honorés, non honorés, annulés, reportés, taux de remplissage) et l'exporte en CSV anonymisé : toute ligne qui concerne moins de 5 patients est retirée, et une cellule qui commence comme une formule est neutralisée. Aucun contenu médical n'y figure.
+    - **Comptes** crée un compte du personnel (nom, email), sans rôle. Le mot de passe temporaire s'affiche une seule fois, à remettre en main propre ; il doit être changé à la première connexion. Les actions désactiver, réactiver et nouveau mot de passe temporaire demandent une confirmation. Un mot de passe temporaire n'est jamais remis à un patient, ni à un membre du personnel qui a un rôle sans second facteur enrôlé. Le DSI n'attribue un rôle qu'après la première connexion du titulaire.
+    - **Dossiers patients** crée un dossier (numéro `ML-…` attribué automatiquement), enregistre le contrôle d'identité, puis émet le code d'activation.
+    - Les pages qui affichent un mot de passe temporaire ou un code d'activation sont chiffrées dans l'historique du navigateur, et l'historique est effacé au retour et à la déconnexion : « Précédent » ne les réaffiche pas. Le navigateur ne chiffre que sur `localhost` ou en HTTPS : ouvrez l'application par http://localhost:8088.
+    - **Supervision** affiche l'activité par clinique et par période (rendez-vous pris, honorés, non honorés, annulés, reportés, taux de remplissage) et l'exporte en CSV anonymisé : toute ligne qui concerne moins de 5 patients est retirée, et une cellule qui commence comme une formule est neutralisée. Aucun contenu médical n'y figure.
 - **DSI** (`dsi@demo.medlink.tn`), sans aucun accès au dossier médical :
-  - **Rôles et accès** attribue un rôle (un seul par compte) et réinitialise la double authentification. Chaque modification demande un code TOTP de moins de 5 minutes, et le dernier DSI ne peut pas perdre son rôle.
-  - **Journal d'audit** se consulte avec des filtres (email de l'auteur ou du compte visé, numéro de dossier, action, résultat, période), en lecture seule ; chaque consultation est elle-même journalisée.
-  - **Alertes** : consultations en rafale (20 dossiers en 10 min), échecs de connexion répétés (10 en 15 min), connexion inhabituelle (hors de 06:00–22:00, ou depuis une adresse IP absente des 90 derniers jours). Les DSI reçoivent un email. Les seuils, la plage horaire et la durée d'historique se modifient à l'écran ; une plage dont le début égale la fin couvre toute la journée, et seule l'adresse IP est alors jugée.
-  - **Maintenance** s'annonce au moins 48 h à l'avance ; le bandeau s'affiche pour tous, page de connexion comprise, jusqu'à la fin.
-  - **État du système** montre le dernier résultat des contrôles lancés toutes les 5 minutes : base, file d'attente, planificateur, ClamAV, espace disque, âge de la dernière sauvegarde, copie hors site. Les DSI reçoivent un email quand un contrôle passe en échec, puis quand il est rétabli.
+    - **Rôles et accès** attribue un rôle (un seul par compte) et réinitialise la double authentification. Chaque modification demande un code TOTP de moins de 5 minutes, et le dernier DSI ne peut pas perdre son rôle.
+    - **Journal d'audit** se consulte avec des filtres (email de l'auteur ou du compte visé, numéro de dossier, action, résultat, période), en lecture seule ; chaque consultation est elle-même journalisée.
+    - **Alertes** : consultations en rafale (20 dossiers en 10 min), échecs de connexion répétés (10 en 15 min), connexion inhabituelle (hors de 06:00–22:00, ou depuis une adresse IP absente des 90 derniers jours). Les DSI reçoivent un email. Les seuils, la plage horaire et la durée d'historique se modifient à l'écran ; une plage dont le début égale la fin couvre toute la journée, et seule l'adresse IP est alors jugée.
+    - **Maintenance** s'annonce au moins 48 h à l'avance ; le bandeau s'affiche pour tous, page de connexion comprise, jusqu'à la fin.
+    - **État du système** montre le dernier résultat des contrôles lancés toutes les 5 minutes : base, file d'attente, planificateur, ClamAV, espace disque, âge de la dernière sauvegarde, copie hors site. Les DSI reçoivent un email quand un contrôle passe en échec, puis quand il est rétabli.
 
 Tâches planifiées du service `scheduler` (heure de Tunis) : `alertes:analyser` et `supervision:verifier` toutes les 5 minutes, `sauvegardes:creer` à 02:00, `sauvegardes:verifier` à 06:00.
 
@@ -212,6 +212,38 @@ docker compose restart queue scheduler
 
 `BackOfficeDemoSeeder` crée le compte `nouveau.personnel@demo.medlink.tn` sans rôle, une alerte « consultations en rafale » non traitée, une maintenance annoncée à J+3 et huit semaines de rendez-vous passés (patients fictifs `ML-800001` à `ML-800012`) pour le tableau de bord. Il ne recrée rien s'il a déjà tourné, et une installation neuve (`migrate --seed`) l'exécute déjà.
 
+## Environnement de recette
+
+La recette fait tourner MedLink « comme en production », sur le poste : image de production sans outil de développement, HTTPS de bout en bout et pare-feu applicatif (ModSecurity v3 et OWASP CRS 4, en mode blocage) devant l'application. Adresse : **https://medlink.localhost:8443**. Les ports sont liés à 127.0.0.1 : la recette n'est joignable que depuis le poste, jamais depuis le réseau de la salle, alors que les mots de passe de démonstration sont publics. Le port HTTP 8081 ne fait que rediriger vers HTTPS ; il remplace 8080, souvent pris sous Windows, par exemple par Oracle XE.
+
+```
+poste ──HTTPS──▶ waf (Nginx + ModSecurity, TLS 1.2/1.3, HSTS) ──HTTPS──▶ app (PHP-FPM + Nginx, production)
+                                                                          │ réseau « interne », sans accès extérieur
+                                     pgsql · minio · queue · scheduler · clamav · mailpit (console 127.0.0.1:8026)
+```
+
+Prérequis, une seule fois :
+
+1. Dans un PowerShell Windows : `winget install FiloSottile.mkcert` puis `mkcert -install`. Cette commande crée une autorité de certification locale et l'ajoute aux certificats de confiance de Windows, ce qui permet à Chrome d'ouvrir la recette sans avertissement. L'erreur `keytool` éventuelle concerne seulement Java et peut être ignorée.
+2. Dans WSL : `curl -fsSL -o ~/.local/bin/mkcert "https://dl.filippo.io/mkcert/latest?for=linux/amd64" && chmod +x ~/.local/bin/mkcert`.
+
+Commandes, depuis la racine du dépôt dans WSL :
+
+```bash
+scripts/recette.sh init         # certificats (autorité mkcert de Windows) et secrets dans ~/.medlink/recette, jamais écrasés
+scripts/recette.sh construire   # image de production medlink/app:recette (refusée sous 5 Go libres sur C:)
+docker compose stop             # la pile de développement et la recette ne tournent pas ensemble
+scripts/recette.sh up           # démarre la pile ; base et données de démonstration au premier démarrage
+scripts/recette.sh status       # état des conteneurs, contrôles TLS et ports
+python3 scripts/controle-recette.py   # 14 contrôles : TLS, redirection, en-têtes, hôte forgé, WAF, ports, image, comptes de démonstration…
+python3 scripts/preuves.py 33 34 35 36   # preuves de la recette pour le rapport
+scripts/recette.sh down         # arrêt ; « reset » supprime aussi les volumes (confirmation tapée)
+```
+
+Les comptes de démonstration sont les mêmes qu'en développement. Les secrets (clés, mots de passe, certificats) sont des secrets Docker lus dans `~/.medlink/recette` (dossier 700, fichiers 600). Ils ne sont jamais dans l'image ni dans un `.env`, et l'application refuse de démarrer s'il en manque un. Les exceptions au CRS se déclarent dans `docker/waf/exclusions.conf`, une règle et un champ à la fois. La recette n'en a eu besoin d'aucune.
+
+Limites assumées : c'est une recette locale pour la démonstration, pas un hébergement. Les échanges entre l'application et PostgreSQL, MinIO ou ClamAV restent en clair sur le réseau Docker interne, qui n'est joignable que par les conteneurs. Sous Docker Desktop, toutes les connexions arrivent au WAF depuis la passerelle de son réseau (172.30.10.1) : le journal d'audit enregistre cette adresse, et les limites par adresse IP sont communes à tous les clients.
+
 ## Qualité et sécurité
 
 ```bash
@@ -228,18 +260,20 @@ Les mesures de sécurité et leurs preuves sont décrites dans [`docs/rapport/pr
 
 ## Organisation du code
 
-| Dossier               | Contenu                                                                                                                    |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `app/Activation`      | Codes d'activation et activation des comptes patients (PAT-01, RG-09)                                                      |
-| `app/Administration`  | Comptes du personnel, dossiers patients, rôles et ré-authentification TOTP (ADM-02, ADM-04, DSI-01)                        |
-| `app/Agenda`          | Calcul des créneaux et agenda unifié (PRA-02, PRA-03, RG-05)                                                               |
-| `app/Alertes`         | Détection des activités suspectes (DSI-03)                                                                                 |
-| `app/Audit`           | Journal d'audit en insertion seule et sa consultation filtrée (SEC-06, DSI-02)                                             |
-| `app/Auth`            | Verrouillage anti force brute et révocation des sessions                                                                   |
-| `app/Exploitation`    | Sauvegardes chiffrées, restauration testée, maintenance et contrôles de supervision (SEC-09, SEC-11)                       |
-| `app/Http/Middleware` | En-têtes de sécurité, sessions, compte actif, MFA obligatoire, mot de passe temporaire                                     |
-| `app/Policies`        | Contrôle d'accès par objet (refus par défaut)                                                                              |
-| `app/RendezVous`      | Réservation atomique, règles de gestion, créneaux proposés, détection des conflits (PAT-05, RG-01 à RG-03)                 |
-| `app/Statistiques`    | Indicateurs d'activité et export CSV anonymisé (ADM-05, ADM-06)                                                            |
-| `resources/js/pages`  | Pages Inertia/React (`activation/`, `auth/`, `patient/`, `praticien/`, `administratif/`, `dsi/`, `security/`, `settings/`) |
-| `scripts/preuves.py`  | Génération des preuves de sécurité                                                                                         |
+| Dossier                       | Contenu                                                                                                                       |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `app/Activation`              | Codes d'activation et activation des comptes patients (PAT-01, RG-09)                                                         |
+| `app/Administration`          | Comptes du personnel, dossiers patients, rôles et ré-authentification TOTP (ADM-02, ADM-04, DSI-01)                           |
+| `app/Agenda`                  | Calcul des créneaux et agenda unifié (PRA-02, PRA-03, RG-05)                                                                  |
+| `app/Alertes`                 | Détection des activités suspectes (DSI-03)                                                                                    |
+| `app/Audit`                   | Journal d'audit en insertion seule et sa consultation filtrée (SEC-06, DSI-02)                                                |
+| `app/Auth`                    | Verrouillage anti force brute et révocation des sessions                                                                      |
+| `app/Exploitation`            | Sauvegardes chiffrées, restauration testée, maintenance et contrôles de supervision (SEC-09, SEC-11)                          |
+| `app/Http/Middleware`         | En-têtes de sécurité, sessions, compte actif, MFA obligatoire, mot de passe temporaire                                        |
+| `app/Policies`                | Contrôle d'accès par objet (refus par défaut)                                                                                 |
+| `app/RendezVous`              | Réservation atomique, règles de gestion, créneaux proposés, détection des conflits (PAT-05, RG-01 à RG-03)                    |
+| `app/Statistiques`            | Indicateurs d'activité et export CSV anonymisé (ADM-05, ADM-06)                                                               |
+| `resources/js/pages`          | Pages Inertia/React (`activation/`, `auth/`, `patient/`, `praticien/`, `administratif/`, `dsi/`, `security/`, `settings/`)    |
+| `scripts/preuves.py`          | Génération des preuves de sécurité                                                                                            |
+| `scripts/recette.sh`          | Environnement de recette : certificats, secrets, image, démarrage (`compose.recette.yaml`, `docker/production`, `docker/waf`) |
+| `scripts/controle-recette.py` | Contrôles automatiques de la recette (TLS, WAF, ports, image, comptes)                                                        |

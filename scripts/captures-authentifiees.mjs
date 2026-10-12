@@ -2,7 +2,7 @@
 //   node scripts/captures-authentifiees.mjs <dossier-de-sortie> <série>
 //   séries : socle, referentiel, disponibilites, agenda, rendez-vous-a, rendez-vous-b, rendez-vous-c,
 //   rendez-vous-deplacement, listes-sombres, dossier-a, dossier-b, dossier-c,
-//   back-office-a, back-office-b, back-office-c, back-office-d
+//   back-office-a, back-office-b, back-office-c, back-office-d, recette (avec MEDLINK_BASE)
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const BASE = 'http://localhost:8088';
+// Recette : MEDLINK_BASE=https://medlink.localhost:8443 (certificat de l'autorité mkcert reconnu par Windows).
+const BASE = process.env.MEDLINK_BASE ?? 'http://localhost:8088';
 const OUT = process.argv[2];
 const SET = process.argv[3] ?? 'socle';
 const PASSWORD = 'Demo-MedLink-2026!';
@@ -183,7 +184,12 @@ async function session(name, port, scenario, scheme = 'light') {
         /** Attend qu'un élément soit affiché (premier lancement de Chrome lent sur une machine chargée). */
         async waitFor(selector, delai = 30000) {
             for (let t = 0; t < delai; t += 500) {
-                if (await page.eval(`!!document.querySelector(${JSON.stringify(selector)})`)) return;
+                if (
+                    await page.eval(
+                        `!!document.querySelector(${JSON.stringify(selector)})`,
+                    )
+                )
+                    return;
                 await sleep(500);
             }
         },
@@ -687,9 +693,9 @@ async function attendre(p, chemin, delai = 45000) {
 
 /** Date du jour à Tunis, au format AAAA-MM-JJ, décalée de `jours`. */
 function dateTunis(jours = 0) {
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(
-        new Date(Date.now() + jours * 86400000),
-    );
+    return new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Africa/Tunis',
+    }).format(new Date(Date.now() + jours * 86400000));
 }
 
 // Sous-projet 5, lot A : comptes du personnel, dossier patient, compte en attente, rôles et ré-authentification.
@@ -718,7 +724,9 @@ if (SET === 'back-office-a') {
         // Dossier de démonstration ML-900001 : contrôle d'identité si besoin, puis émission d'un code.
         await p.go('/administratif/dossiers?numero=ML-900001');
         if (await p.eval(`!!document.querySelector('#identite_controlee')`)) {
-            await p.eval(`document.querySelector('#identite_controlee').click()`);
+            await p.eval(
+                `document.querySelector('#identite_controlee').click()`,
+            );
             await sleep(500);
             await p.press('Enregistrer le contrôle');
         }
@@ -760,7 +768,9 @@ if (SET === 'back-office-a') {
 
     await session('bo-a-desactivation', 9363, async (p) => {
         await p.login('admin.sousse@demo.medlink.tn', true);
-        await p.go(`/administratif/comptes?recherche=${encodeURIComponent(email)}`);
+        await p.go(
+            `/administratif/comptes?recherche=${encodeURIComponent(email)}`,
+        );
         await p.press('Désactiver');
         await p.eval(
             `[...document.querySelectorAll('[role=dialog] button')].find((b) => b.textContent.trim() === 'Désactiver')?.click()`,
@@ -822,6 +832,19 @@ if (SET === 'back-office-d') {
         await p.login('dsi@demo.medlink.tn', true);
         await p.go('/dsi/maintenance');
         await p.shotFull('02-maintenance.png');
+        await p.go('/dsi/etat-systeme');
+        await p.shotFull('03-etat-systeme.png');
+    });
+}
+
+// Sous-projet 6 : la recette derrière le WAF (MEDLINK_BASE=https://medlink.localhost:8443).
+if (SET === 'recette') {
+    await session('recette', 9367, async (p) => {
+        await p.go('/login');
+        await p.shot('01-connexion-https.png');
+        await p.go(`/login?email=${encodeURIComponent("' OR 1=1--")}`);
+        await p.shot('02-waf-refus-injection.png');
+        await p.login('dsi@demo.medlink.tn', true);
         await p.go('/dsi/etat-systeme');
         await p.shotFull('03-etat-systeme.png');
     });

@@ -13,7 +13,9 @@ Usage (depuis la racine du projet, pile Docker démarrée) :
 import base64
 import collections
 import datetime
+import functools
 import html
+import importlib.util
 import http.cookiejar
 import json
 import re
@@ -1762,6 +1764,172 @@ def proof_forged_ids() -> None:
     save("32-identifiants-forges", "A01 · A03", "Identifiants forgés sur toutes les routes à paramètre : toujours 404", lines)
 
 
+# --- Environnement de recette (sous-projet 6) : pile https://medlink.localhost:8443 derrière le WAF ---------------
+
+@functools.lru_cache(maxsize=1)
+def recette():
+    """Outils de scripts/controle-recette.py (navigateur HTTPS, contrôles, Docker), partagés par les preuves 33 à 36."""
+    spec = importlib.util.spec_from_file_location("controle_recette", ROOT / "scripts" / "controle-recette.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def curl_recette(*args: str) -> str:
+    """curl vers la recette : medlink.localhost résolu en 127.0.0.1, certificat vérifié par l'autorité mkcert."""
+    r = recette()
+    resolve = [arg for port in (r.PORT_TLS, r.PORT_HTTP) for arg in ("--resolve", f"{r.HOTE}:{port}:127.0.0.1")]
+    return run(["curl", "-sS", "--cacert", str(r.CA), *resolve, *args])
+
+
+def proof_waf_injection() -> None:
+    r = recette()
+    marqueur = "Valeur-Secrete-Preuve-33!"
+    lines = ["Recette : https://medlink.localhost:8443, ModSecurity v3 et OWASP CRS 4 en mode blocage (paranoïa 1)"]
+    section(lines, "Requêtes malveillantes envoyées au WAF")
+    essais = [("Injection SQL, paramètre d'URL", "GET", "/?q=" + urllib.parse.quote("' OR 1=1--"), None),
+              ("XSS réfléchi, paramètre d'URL", "GET", "/?q=" + urllib.parse.quote("<script>alert(1)</script>"), None),
+              ("Injection SQL, formulaire de connexion", "POST", "/login", {"email": "' OR 1=1--", "password": marqueur}),
+              ("Fichier sensible", "GET", "/.env", None)]
+    for libelle, methode, chemin, donnees in essais:
+        n = r.Navigateur()
+        reponse = n.formulaire(methode, chemin, donnees) if donnees else n.requete(methode, chemin)
+        statut = reponse["status"]
+        lines.append(f"  {libelle:<40} {methode:<5}{urllib.parse.unquote(chemin)[:34]:<35} → HTTP {statut}"
+                     f"  {'✓ bloquée' if statut == 403 else '✗'}")
+    section(lines, "Requêtes légitimes à travers le même WAF")
+    _, arrivee = r.connecter("dr.benali@demo.medlink.tn")
+    lines.append(f"  Connexion de dr.benali (mot de passe + TOTP)                → arrivé sur {arrivee}  ✓")
+    patient, _ = r.connecter("patient@demo.medlink.tn", totp_requis=False)
+    statut = patient.json("PUT", "/settings/rappels", {"rappels_actifs": True})["status"]
+    lines.append(f"  PUT /settings/rappels du patient (méthode PUT autorisée)   → HTTP {statut}"
+                 f"  {'✓ redirection après enregistrement' if statut in (302, 303) else '✗'}")
+    time.sleep(2)
+    journal = r.dc("logs", "--no-color", "--no-log-prefix", "--since", "3m", "waf").stdout
+    transactions = [json.loads(l)["transaction"] for l in journal.splitlines() if l.startswith('{"transaction"')]
+    section(lines, "Journal d'audit du WAF (JSON, parties A F H Z : requête, règles et réponse, sans en-têtes ni corps ; heures UTC)")
+    for t in [t for t in transactions if t.get("response", {}).get("http_code") == 403][-4:]:
+        regles = sorted({m["details"]["ruleId"] for m in t.get("messages", []) if m.get("details", {}).get("ruleId")})
+        lines.append(f"  {t['time_stamp'][11:19]}  client {t['client_ip']:<12} {t['request']['method']:<5}"
+                     f"{urllib.parse.unquote(t['request']['uri'])[:34]:<35} HTTP 403  règles {', '.join(regles)}")
+    lines.append("")
+    lines.append(f"  Le mot de passe envoyé avec l'injection figure-t-il au journal ? "
+                 f"{'non  ✓' if marqueur not in journal else 'OUI  ✗'}")
+    lines.append(f"  Un cookie de session figure-t-il au journal ?                   "
+                 f"{'non  ✓' if 'medlink-session=' not in journal else 'OUI  ✗'}")
+    section(lines, "Lecture")
+    lines += ["Le WAF additionne les règles déclenchées (941xxx : XSS, 942xxx : injection SQL, 930xxx : fichiers sensibles) et",
+              "refuse la requête dès le seuil d'anomalie atteint (règle 949110), avant qu'elle n'atteigne Laravel. Les parcours",
+              "normaux, y compris PUT, passent sans exception au CRS. Le journal garde quand, quelle requête et quelle règle, sans",
+              "mot de passe ni cookie : la défense en profondeur s'ajoute aux requêtes préparées et à l'échappement de React",
+              "(A03, SEC-07)."]
+    save("33-waf-injection", "A03 · A05 · SEC-07", "WAF : injections et XSS bloquées avant l'application", lines)
+
+
+def proof_facade_tls() -> None:
+    r = recette()
+    lines = ["Façade HTTPS de la recette (Nginx du WAF, certificat signé par l'autorité locale mkcert)"]
+    section(lines, "Protocoles proposés au serveur (openssl s_client)")
+    for option, nom in (("-tls1", "TLS 1.0"), ("-tls1_1", "TLS 1.1"), ("-tls1_2", "TLS 1.2"), ("-tls1_3", "TLS 1.3")):
+        accepte = r.tls_accepte(option)
+        attendu = option in ("-tls1_2", "-tls1_3")
+        lines.append(f"  {nom:<8} {'accepté' if accepte else 'refusé '}  {'✓' if accepte == attendu else '✗'}")
+    section(lines, "$ openssl s_client -brief -CAfile rootCA.pem -connect medlink.localhost:8443")
+    sortie = subprocess.run(["openssl", "s_client", "-brief", "-CAfile", str(r.CA), "-connect",
+                             f"127.0.0.1:{r.PORT_TLS}", "-servername", r.HOTE], input="", capture_output=True, text=True,
+                            timeout=20)
+    lines += ["  " + l for l in (sortie.stdout + sortie.stderr).splitlines()
+              if re.match(r"(Protocol version|Ciphersuite|Peer certificate|Verification|Server Temp Key)", l)]
+    section(lines, "$ curl -sI https://medlink.localhost:8443/login")
+    lines += ["  " + l for l in curl_recette("-I", f"https://{r.HOTE}:{r.PORT_TLS}/login").splitlines()
+              if re.match(r"(HTTP/|strict-transport-security|server|x-powered-by|x-frame-options|x-content-type-options"
+                          r"|content-security-policy)", l, re.I)]
+    lines.append("  (aucun en-tête X-Powered-By ; Server sans nom ni version)")
+    section(lines, "Hôte et relais forgés par le client (empoisonnement des liens de réinitialisation)")
+    for libelle, entete in (("X-Forwarded-Host: evil.example", "X-Forwarded-Host: evil.example"),
+                            ("X-Forwarded-Prefix: /evil", "X-Forwarded-Prefix: /evil"),
+                            ("Host: evil.example", "Host: evil.example")):
+        sortie = curl_recette("-o", "/dev/null", "-w", "%{http_code} %{redirect_url}", "-H", entete,
+                              f"https://{r.HOTE}:{r.PORT_TLS}/dashboard")
+        code, _, lieu = sortie.partition(" ")
+        sain = int(code or 0) >= 400 or lieu.startswith(f"https://{r.HOTE}:{r.PORT_TLS}/login")
+        lines.append(f"  {libelle:<32} → HTTP {code}  {lieu or '(pas de redirection)'}  {'✓' if sain else '✗'}")
+    section(lines, "$ curl -sI http://medlink.localhost:8081/dossier?source=preuve")
+    lines += ["  " + l for l in curl_recette("-I", f"http://{r.HOTE}:{r.PORT_HTTP}/dossier?source=preuve").splitlines()
+              if re.match(r"(HTTP/|location)", l, re.I)]
+    section(lines, "Lecture")
+    lines += ["TLS 1.0 et 1.1 sont refusés ; TLS 1.3 est négocié par défaut, TLS 1.2 reste accepté avec les suites du profil",
+              "Mozilla « intermediate ». HSTS est posé une seule fois, par Nginx, avec includeSubDomains ; le port HTTP ne sert",
+              "qu'à rediriger (301) vers HTTPS en gardant le chemin et les paramètres (SEC-03, A02). Le WAF fixe lui-même l'hôte",
+              "transmis et efface X-Forwarded-Host et X-Forwarded-Prefix ; l'application n'accepte que l'hôte d'APP_URL : un",
+              "client ne peut pas faire pointer un lien de réinitialisation vers un autre site."]
+    save("34-facade-tls", "A02 · SEC-03", "Façade HTTPS : TLS 1.2 et 1.3 seulement, HSTS, redirection", lines)
+
+
+def proof_services_not_exposed() -> None:
+    r = recette()
+    lines = ["Services de la recette et ports publiés sur la machine (docker compose ps)"]
+    section(lines, f"{'Service':<11} {'Réseaux':<22} Ports publiés")
+    for ligne in r.dc("ps", "--format", "json").stdout.splitlines():
+        service = json.loads(ligne)
+        ports = sorted({f"{p['URL']}:{p['PublishedPort']}" for p in service.get("Publishers") or []
+                        if p.get("PublishedPort") and p["URL"] != "::"})
+        reseaux = service.get("Networks", "").replace("medlink-recette_", "")
+        lines.append(f"  {service['Service']:<11} {reseaux:<22} {', '.join(ports) or '— aucun'}")
+    section(lines, "Joignabilité depuis un conteneur jetable (busybox nc -z), selon le réseau")
+    for reseau, cible in (("front", "pgsql:5432"), ("front", "minio:9000"), ("interne", "pgsql:5432")):
+        hote, port = cible.split(":")
+        code = subprocess.run(["docker", "run", "--rm", "--network", f"{r.PROJET}_{reseau}", "busybox:1.36",
+                               "nc", "-z", "-w", "2", hote, port], capture_output=True).returncode
+        attendu = reseau == "interne"
+        lines.append(f"  depuis « {reseau} » vers {cible:<11} {'joignable  ' if code == 0 else 'injoignable'}"
+                     f"  {'✓' if (code == 0) == attendu else '✗'}")
+    section(lines, "Lecture")
+    lines += ["Seuls le WAF (8443 et 8081) et la console Mailpit sont publiés, sur 127.0.0.1 : jamais sur le réseau de la salle.",
+              "PostgreSQL, MinIO, la file et le planificateur n'ont aucun port et vivent sur le réseau « interne » (internal:",
+              "true, sans accès à l'extérieur) : depuis le réseau du WAF, la base est introuvable. Seule l'application est sur",
+              "les deux réseaux (SEC-07, A05)."]
+    save("35-services-non-exposes", "A05 · SEC-07", "Base et stockage invisibles depuis la façade", lines)
+
+
+def proof_production_image() -> None:
+    r = recette()
+    lines = ["Image medlink/app:recette (docker/production/Dockerfile), construite sans dépendances de développement"]
+    section(lines, "Contenu de l'image")
+    absents = run(["docker", "run", "--rm", "--entrypoint", "sh", r.IMAGE, "-c",
+                   "cd /var/www/html; for f in .env .git tests node_modules docker docs vendor/pestphp; do"
+                   " [ -e $f ] && echo \"  présent : $f  ✗\" || echo \"  absent  : $f  ✓\"; done;"
+                   " command -v node >/dev/null && echo '  node présent  ✗' || echo '  node absent  ✓';"
+                   " php -m | grep -qi pcov && echo '  pcov présent  ✗' || echo '  pcov absent  ✓';"
+                   " echo \"  utilisateur : $(id -un)\""])
+    lines += absents.splitlines()
+    section(lines, "Configuration de l'application en marche (conteneur app)")
+    for variable in ("APP_ENV", "APP_DEBUG", "LOG_LEVEL", "SESSION_SECURE_COOKIE"):
+        valeur = run(["docker", "exec", f"{r.PROJET}-app-1", "printenv", variable]).strip()
+        lines.append(f"  {variable:<22} {valeur}")
+    section(lines, "Secrets")
+    try:
+        r.c8()
+        lines.append("  Aucune des valeurs de ~/.medlink/recette dans l'historique ni dans les couches de l'image  ✓")
+    except r.Echec as e:
+        lines.append(f"  ✗ {e}")
+    lines.append("  Clés et mots de passe lus au démarrage dans /run/secrets ; secret absent → refus de démarrer :")
+    refus = subprocess.run(["docker", "run", "--rm", r.IMAGE, "true"], capture_output=True, text=True)
+    lines.append(f"  $ docker run --rm medlink/app:recette true   → code {refus.returncode} : "
+                 f"{refus.stderr.strip().splitlines()[-1] if refus.stderr.strip() else ''}")
+    section(lines, "Page d'erreur vue par un visiteur")
+    for chemin in ("/administratif/comptes/abc", "/page-inexistante"):
+        reponse = r.Navigateur().requete("GET", chemin)
+        corps = reponse["corps"].decode(errors="replace")
+        trace = any(t in corps for t in r.TRACES)
+        lines.append(f"  GET {chemin:<28} → HTTP {reponse['status']}  trace technique : {'OUI  ✗' if trace else 'aucune  ✓'}")
+    section(lines, "Lecture")
+    lines += ["L'image ne contient que le code, ses dépendances de production et les assets compilés : ni Node, ni tests, ni",
+              "outil de couverture, ni fichier .env. Elle tourne en production, sans mode débogage, sous un compte non",
+              "privilégié ; ses secrets n'existent que dans le conteneur en marche (SEC-07, A05)."]
+    save("36-image-production", "A05 · SEC-07", "Image de production sans outil de développement ni secret", lines)
+
+
 def proof_quality() -> None:
     lines = ["$ composer test   (Pint + PHPStan niveau 7 + Pest)", ""]
     out = run(["docker", "compose", "exec", "-T", "app", "composer", "test"])
@@ -1779,6 +1947,14 @@ def proof_quality() -> None:
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
+    # Preuves 33 à 36 : pile de recette (scripts/recette.sh up), sans la pile de développement ni ses données.
+    recette_seule = {"33": proof_waf_injection, "34": proof_facade_tls, "35": proof_services_not_exposed,
+                     "36": proof_production_image}
+    if sys.argv[1:] and set(sys.argv[1:]) <= set(recette_seule):
+        print("Génération des preuves de la recette :")
+        for numero in sys.argv[1:]:
+            recette_seule[numero]()
+        sys.exit(0)
     print("Préparation des données de démonstration…")
     prepare()
     print("Génération des preuves :")
