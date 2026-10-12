@@ -31,6 +31,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Seul l'hôte d'APP_URL est accepté (hors local et hors tests) : un Host ou un X-Forwarded-Host forgé ne
+        // choisit pas l'hôte des liens envoyés par email, et reçoit 400.
+        $middleware->trustHosts(
+            at: fn () => ['^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST)).'$'],
+            subdomains: false,
+        );
+
         $middleware->append(SecurityHeaders::class);
 
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);

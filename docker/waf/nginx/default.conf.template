@@ -5,49 +5,71 @@
 server_tokens off;
 more_clear_headers Server;
 
-# HTTP : redirection permanente vers HTTPS, chemin et paramètres conservés.
+# TLS commun aux deux serveurs du port 8443 : la poignée de main suit le serveur par défaut.
+ssl_certificate /run/medlink-tls/cert_facade;
+ssl_certificate_key /run/medlink-tls/cle_facade;
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ciphers ${SSL_CIPHERS};
+ssl_prefer_server_ciphers off;
+ssl_dhparam /etc/ssl/certs/dhparam-2048.pem;
+ssl_session_timeout 1d;
+ssl_session_cache shared:MozSSL:10m;
+ssl_session_tickets off;
+
+# Un document fait au plus 10 Mo (PRA-06) ; au-delà de 12 Mo, Nginx refuse avant PHP (413).
+client_max_body_size 12m;
+
+# HSTS posé ici seulement : celui de Laravel est retiré pour n'avoir qu'un en-tête.
+proxy_hide_header Strict-Transport-Security;
+proxy_hide_header X-Powered-By;
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+# Laravel et le Nginx de l'image serversideup posent tous deux ces en-têtes (X-Frame-Options DENY contre SAMEORIGIN) :
+# la façade n'en garde qu'un, aux valeurs de Laravel, y compris sur les fichiers statiques et les refus du WAF.
+proxy_hide_header X-Frame-Options;
+proxy_hide_header X-Content-Type-Options;
+proxy_hide_header Referrer-Policy;
+add_header X-Frame-Options "DENY" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+# HTTP : redirection permanente vers HTTPS, chemin et paramètres conservés, vers l'hôte de la recette seulement.
 server {
     listen 8080 default_server;
     server_name _;
 
     location / {
-        return 301 https://$host:8443$request_uri;
+        return 301 https://medlink.localhost:8443$request_uri;
+    }
+}
+
+# Tout autre hôte que medlink.localhost : refusé (421), jamais transmis à l'application.
+server {
+    listen 8443 ssl default_server;
+    http2 on;
+    server_name _;
+
+    location / {
+        return 421;
+    }
+
+    # Contrôle de santé de l'image (/usr/local/bin/healthcheck, sur https://localhost:8443).
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "OK";
     }
 }
 
 server {
-    listen 8443 ssl default_server;
+    listen 8443 ssl;
     http2 on;
     server_name medlink.localhost;
 
-    ssl_certificate /run/medlink-tls/cert_facade;
-    ssl_certificate_key /run/medlink-tls/cle_facade;
-    ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_ciphers ${SSL_CIPHERS};
-    ssl_prefer_server_ciphers off;
-    ssl_dhparam /etc/ssl/certs/dhparam-2048.pem;
-    ssl_session_timeout 1d;
-    ssl_session_cache shared:MozSSL:10m;
-    ssl_session_tickets off;
-
-    # Un document fait au plus 10 Mo (PRA-06) ; au-delà de 12 Mo, Nginx refuse avant PHP (413).
-    client_max_body_size 12m;
-
-    # HSTS posé ici seulement : celui de Laravel est retiré pour n'avoir qu'un en-tête.
-    proxy_hide_header Strict-Transport-Security;
-    proxy_hide_header X-Powered-By;
-    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-    # Laravel et le Nginx de l'image serversideup posent tous deux ces en-têtes (X-Frame-Options DENY contre SAMEORIGIN) :
-    # la façade n'en garde qu'un, aux valeurs de Laravel, y compris sur les fichiers statiques et les refus du WAF.
-    proxy_hide_header X-Frame-Options;
-    proxy_hide_header X-Content-Type-Options;
-    proxy_hide_header Referrer-Policy;
-    add_header X-Frame-Options "DENY" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-
     location / {
-        proxy_pass https://app:8443;
+        # Nom résolu à chaque requête (DNS de Docker, « resolver » de nginx.conf, 5 s) : une application recréée avec
+        # une autre adresse reste joignable sans redémarrer le WAF.
+        set $application app;
+        proxy_pass https://$application:8443;
         proxy_ssl_verify on;
         proxy_ssl_verify_depth 2;
         proxy_ssl_trusted_certificate /run/medlink-tls/autorite;
@@ -55,8 +77,12 @@ server {
         proxy_ssl_server_name on;
         proxy_ssl_protocols TLSv1.2 TLSv1.3;
 
-        # Le WAF est le premier relais : X-Forwarded-For est remplacé, jamais complété par celui du client.
-        proxy_set_header Host $host;
+        # Le WAF est le premier relais : il fixe lui-même l'hôte, le schéma, le port et l'adresse du client, et
+        # efface les en-têtes de relais envoyés par le client (sinon un X-Forwarded-Host forgé choisirait l'hôte des
+        # liens envoyés par email). X-Forwarded-For est remplacé, jamais complété.
+        proxy_set_header Host medlink.localhost;
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Prefix "";
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header X-Forwarded-Port 8443;
@@ -69,7 +95,6 @@ server {
         proxy_busy_buffers_size 64k;
     }
 
-    # Contrôle de santé de l'image (/usr/local/bin/healthcheck).
     location = /healthz {
         access_log off;
         default_type text/plain;

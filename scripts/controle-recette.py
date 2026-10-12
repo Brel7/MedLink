@@ -218,6 +218,7 @@ def c4() -> None:
     journal = journal_waf()
     verifier(re.search(r'"ruleId"\s*:\s*"94[12]\d{3}"', journal) is not None, "aucune règle 941/942 au journal")
     verifier(secret_formulaire not in journal, "le journal du WAF contient le mot de passe envoyé")
+    verifier("medlink-session=" not in journal, "le journal du WAF contient un cookie de session")
 
 
 def c5() -> None:
@@ -228,12 +229,28 @@ def c5() -> None:
             if p.get("PublishedPort"):
                 publies.add((service["Service"], p["URL"], p["PublishedPort"]))
     publies = {(s, u, p) for s, u, p in publies if u != "::"}
-    attendu = {("waf", "0.0.0.0", PORT_TLS), ("waf", "0.0.0.0", PORT_HTTP), ("mailpit", "127.0.0.1", 8026)}
+    attendu = {("waf", "127.0.0.1", PORT_TLS), ("waf", "127.0.0.1", PORT_HTTP), ("mailpit", "127.0.0.1", 8026)}
     verifier(publies == attendu, f"ports publiés : {sorted(publies)}")
     r = subprocess.run(["docker", "run", "--rm", "--network", f"{PROJET}_front", "busybox:1.36",
                         "nc", "-z", "-w", "2", "pgsql", "5432"], capture_output=True, text=True)
     verifier(r.returncode != 0, "pgsql joignable depuis le réseau du WAF")
 
+
+def c10() -> None:
+    """Le client ne choisit ni l'hôte des liens produits (réinitialisation de mot de passe), ni l'IP journalisée."""
+    for entetes in ({"X-Forwarded-Host": "evil.example"}, {"X-Forwarded-Prefix": "/evil"},
+                    {"Host": "evil.example"}, {"Host": "evil.example:8443"}):
+        r = Navigateur().requete("GET", "/dashboard", entetes=entetes, suivre=False)
+        lieu = r["entetes"].get("Location", "")
+        verifier(r["status"] >= 400 or lieu.startswith(BASE + "/login"),
+                 f"{entetes} : HTTP {r['status']}, Location « {lieu} »")
+    n = Navigateur()
+    n.requete("GET", "/login")
+    n.requete("POST", "/login", urllib.parse.urlencode({"email": "inconnu.c10@demo.medlink.tn",
+                                                          "password": "Mauvais-Mot-De-Passe-1!"}).encode(),
+              {"Content-Type": "application/x-www-form-urlencoded", "X-Forwarded-For": "203.0.113.9"}, suivre=False)
+    ip = sql("SELECT ip FROM audit_logs WHERE action = 'auth.login_failed' ORDER BY id DESC LIMIT 1;")
+    verifier(bool(ip) and ip != "203.0.113.9", f"IP journalisée {ip or 'aucune'} : X-Forwarded-For du client cru")
 
 def c7() -> None:
     for chemin in ("/.env", "/storage/app/private/x", "/vendor/autoload.php", "/.git/config"):
@@ -349,6 +366,7 @@ CONTROLES = {
     "C7": ("Fichiers sensibles introuvables, erreur sans trace", c7),
     "C8": ("Image de production sans outil de développement ni secret", c8),
     "C9": ("Connexion des comptes de démonstration à travers le WAF", c9),
+    "C10": ("En-têtes d'hôte et de relais forgés sans effet (liens, IP journalisée)", c10),
     "F1": ("Adresse IP du poste journalisée, pas celle du WAF", f1),
     "F2": ("PUT accepté par le WAF", f2),
     "F3": ("Document de 9,5 Mo accepté, 13 Mo refusé sans trace", f3),
