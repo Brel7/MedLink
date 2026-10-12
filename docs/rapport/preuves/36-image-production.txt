@@ -1,0 +1,38 @@
+Image medlink/app:recette (docker/production/Dockerfile), construite sans dépendances de développement
+
+### Contenu de l'image
+
+  absent  : .env  ✓
+  absent  : .git  ✓
+  absent  : tests  ✓
+  absent  : node_modules  ✓
+  absent  : docker  ✓
+  absent  : docs  ✓
+  absent  : vendor/pestphp  ✓
+  node absent  ✓
+  pcov absent  ✓
+  utilisateur : www-data
+
+### Configuration de l'application en marche (conteneur app)
+
+  APP_ENV                production
+  APP_DEBUG              false
+  LOG_LEVEL              warning
+  SESSION_SECURE_COOKIE  true
+
+### Secrets
+
+  Aucune des valeurs de ~/.medlink/recette dans l'historique ni dans les couches de l'image  ✓
+  Clés et mots de passe lus au démarrage dans /run/secrets ; secret absent → refus de démarrer :
+  $ docker run --rm medlink/app:recette true   → code 1 : Recette non démarrée : secret app_key absent ou vide. Lancer scripts/recette.sh init.
+
+### Page d'erreur vue par un visiteur
+
+  GET /administratif/comptes/abc   → HTTP 404  trace technique : aucune  ✓
+  GET /page-inexistante            → HTTP 404  trace technique : aucune  ✓
+
+### Lecture
+
+L'image ne contient que le code, ses dépendances de production et les assets compilés : ni Node, ni tests, ni
+outil de couverture, ni fichier .env. Elle tourne en production, sans mode débogage, sous un compte non
+privilégié ; ses secrets n'existent que dans le conteneur en marche (SEC-07, A05).

@@ -1,0 +1,25 @@
+Services de la recette et ports publiés sur la machine (docker compose ps)
+
+### Service     Réseaux                Ports publiés
+
+  app         front,interne          — aucun
+  clamav      interne,outils         — aucun
+  mailpit     outils,interne         127.0.0.1:8026
+  minio       interne                — aucun
+  pgsql       interne                — aucun
+  queue       interne                — aucun
+  scheduler   interne                — aucun
+  waf         front                  0.0.0.0:8081, 0.0.0.0:8443
+
+### Joignabilité depuis un conteneur jetable (busybox nc -z), selon le réseau
+
+  depuis « front » vers pgsql:5432  injoignable  ✓
+  depuis « front » vers minio:9000  injoignable  ✓
+  depuis « interne » vers pgsql:5432  joignable    ✓
+
+### Lecture
+
+Seuls le WAF (8443 et 8081) et la console Mailpit, sur 127.0.0.1 seulement, sont publiés. PostgreSQL, MinIO, la
+file et le planificateur n'ont aucun port et vivent sur le réseau « interne » (internal: true, sans accès à
+l'extérieur) : depuis le réseau du WAF, la base est introuvable. Seule l'application est sur les deux réseaux
+(SEC-07, A05).

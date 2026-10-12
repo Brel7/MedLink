@@ -1,0 +1,29 @@
+Recette : https://medlink.localhost:8443, ModSecurity v3 et OWASP CRS 4 en mode blocage (paranoïa 1)
+
+### Requêtes malveillantes envoyées au WAF
+
+  Injection SQL, paramètre d'URL           GET  /?q=' OR 1=1--                      → HTTP 403  ✓ bloquée
+  XSS réfléchi, paramètre d'URL            GET  /?q=<script>alert(1)</script>       → HTTP 403  ✓ bloquée
+  Injection SQL, formulaire de connexion   POST /login                              → HTTP 403  ✓ bloquée
+  Fichier sensible                         GET  /.env                               → HTTP 403  ✓ bloquée
+
+### Requêtes légitimes à travers le même WAF
+
+  Connexion de dr.benali (mot de passe + TOTP)                → arrivé sur /praticien  ✓
+  PUT /settings/rappels du patient (méthode PUT autorisée)   → HTTP 303  ✓ redirection après enregistrement
+
+### Journal d'audit du WAF (JSON, parties A B F H Z : en-têtes et règles, jamais le corps ; heures UTC)
+
+  22:03:48  client 172.30.10.1  GET  /?q=' OR 1=1--                      HTTP 403  règles 942100, 949110
+  22:03:48  client 172.30.10.1  GET  /?q=<script>alert(1)</script>       HTTP 403  règles 941100, 941110, 941160, 941390, 949110
+  22:03:48  client 172.30.10.1  POST /login                              HTTP 403  règles 942100, 949110
+  22:03:48  client 172.30.10.1  GET  /.env                               HTTP 403  règles 930130, 949110
+
+  Le mot de passe envoyé avec l'injection figure-t-il au journal ? non  ✓
+
+### Lecture
+
+Le WAF additionne les règles déclenchées (941xxx : XSS, 942xxx : injection SQL, 930xxx : fichiers sensibles) et
+refuse la requête dès le seuil d'anomalie atteint (règle 949110), avant qu'elle n'atteigne Laravel. Les parcours
+normaux, y compris PUT, passent sans exception au CRS. Le journal garde qui, quand et quelle règle, sans le mot de
+passe : la défense en profondeur s'ajoute aux requêtes préparées et à l'échappement de React (A03, SEC-07).
