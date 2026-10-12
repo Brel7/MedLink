@@ -214,7 +214,7 @@ docker compose restart queue scheduler
 
 ## Environnement de recette
 
-La recette fait tourner MedLink « comme en production », sur le poste : image de production sans outil de développement, HTTPS de bout en bout et pare-feu applicatif (ModSecurity v3 et OWASP CRS 4, en mode blocage) devant l'application. Adresse : **https://medlink.localhost:8443**. Le port HTTP 8081 ne fait que rediriger vers HTTPS ; il remplace 8080, souvent pris sous Windows, par exemple par Oracle XE.
+La recette fait tourner MedLink « comme en production », sur le poste : image de production sans outil de développement, HTTPS de bout en bout et pare-feu applicatif (ModSecurity v3 et OWASP CRS 4, en mode blocage) devant l'application. Adresse : **https://medlink.localhost:8443**. Les ports sont liés à 127.0.0.1 : la recette n'est joignable que depuis le poste, jamais depuis le réseau de la salle, alors que les mots de passe de démonstration sont publics. Le port HTTP 8081 ne fait que rediriger vers HTTPS ; il remplace 8080, souvent pris sous Windows, par exemple par Oracle XE.
 
 ```
 poste ──HTTPS──▶ waf (Nginx + ModSecurity, TLS 1.2/1.3, HSTS) ──HTTPS──▶ app (PHP-FPM + Nginx, production)
@@ -235,14 +235,14 @@ scripts/recette.sh construire   # image de production medlink/app:recette (refus
 docker compose stop             # la pile de développement et la recette ne tournent pas ensemble
 scripts/recette.sh up           # démarre la pile ; base et données de démonstration au premier démarrage
 scripts/recette.sh status       # état des conteneurs, contrôles TLS et ports
-python3 scripts/controle-recette.py   # 13 contrôles : TLS, redirection, en-têtes, WAF, ports, image, comptes de démonstration…
+python3 scripts/controle-recette.py   # 14 contrôles : TLS, redirection, en-têtes, hôte forgé, WAF, ports, image, comptes de démonstration…
 python3 scripts/preuves.py 33 34 35 36   # preuves de la recette pour le rapport
 scripts/recette.sh down         # arrêt ; « reset » supprime aussi les volumes (confirmation tapée)
 ```
 
 Les comptes de démonstration sont les mêmes qu'en développement. Les secrets (clés, mots de passe, certificats) sont des secrets Docker lus dans `~/.medlink/recette` (dossier 700, fichiers 600). Ils ne sont jamais dans l'image ni dans un `.env`, et l'application refuse de démarrer s'il en manque un. Les exceptions au CRS se déclarent dans `docker/waf/exclusions.conf`, une règle et un champ à la fois. La recette n'en a eu besoin d'aucune.
 
-Limites assumées : c'est une recette locale pour la démonstration, pas un hébergement. Les échanges entre l'application et PostgreSQL, MinIO ou ClamAV restent en clair sur le réseau Docker interne, qui n'est joignable que par les conteneurs.
+Limites assumées : c'est une recette locale pour la démonstration, pas un hébergement. Les échanges entre l'application et PostgreSQL, MinIO ou ClamAV restent en clair sur le réseau Docker interne, qui n'est joignable que par les conteneurs. Sous Docker Desktop, toutes les connexions arrivent au WAF depuis la passerelle de son réseau (172.30.10.1) : le journal d'audit enregistre cette adresse, et les limites par adresse IP sont communes à tous les clients.
 
 ## Qualité et sécurité
 

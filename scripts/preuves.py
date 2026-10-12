@@ -1807,7 +1807,7 @@ def proof_waf_injection() -> None:
     time.sleep(2)
     journal = r.dc("logs", "--no-color", "--no-log-prefix", "--since", "3m", "waf").stdout
     transactions = [json.loads(l)["transaction"] for l in journal.splitlines() if l.startswith('{"transaction"')]
-    section(lines, "Journal d'audit du WAF (JSON, parties A B F H Z : en-têtes et règles, jamais le corps ; heures UTC)")
+    section(lines, "Journal d'audit du WAF (JSON, parties A F H Z : requête, règles et réponse, sans en-têtes ni corps ; heures UTC)")
     for t in [t for t in transactions if t.get("response", {}).get("http_code") == 403][-4:]:
         regles = sorted({m["details"]["ruleId"] for m in t.get("messages", []) if m.get("details", {}).get("ruleId")})
         lines.append(f"  {t['time_stamp'][11:19]}  client {t['client_ip']:<12} {t['request']['method']:<5}"
@@ -1815,11 +1815,14 @@ def proof_waf_injection() -> None:
     lines.append("")
     lines.append(f"  Le mot de passe envoyé avec l'injection figure-t-il au journal ? "
                  f"{'non  ✓' if marqueur not in journal else 'OUI  ✗'}")
+    lines.append(f"  Un cookie de session figure-t-il au journal ?                   "
+                 f"{'non  ✓' if 'medlink-session=' not in journal else 'OUI  ✗'}")
     section(lines, "Lecture")
     lines += ["Le WAF additionne les règles déclenchées (941xxx : XSS, 942xxx : injection SQL, 930xxx : fichiers sensibles) et",
               "refuse la requête dès le seuil d'anomalie atteint (règle 949110), avant qu'elle n'atteigne Laravel. Les parcours",
-              "normaux, y compris PUT, passent sans exception au CRS. Le journal garde qui, quand et quelle règle, sans le mot de",
-              "passe : la défense en profondeur s'ajoute aux requêtes préparées et à l'échappement de React (A03, SEC-07)."]
+              "normaux, y compris PUT, passent sans exception au CRS. Le journal garde quand, quelle requête et quelle règle, sans",
+              "mot de passe ni cookie : la défense en profondeur s'ajoute aux requêtes préparées et à l'échappement de React",
+              "(A03, SEC-07)."]
     save("33-waf-injection", "A03 · A05 · SEC-07", "WAF : injections et XSS bloquées avant l'application", lines)
 
 
@@ -1842,13 +1845,24 @@ def proof_facade_tls() -> None:
               if re.match(r"(HTTP/|strict-transport-security|server|x-powered-by|x-frame-options|x-content-type-options"
                           r"|content-security-policy)", l, re.I)]
     lines.append("  (aucun en-tête X-Powered-By ; Server sans nom ni version)")
+    section(lines, "Hôte et relais forgés par le client (empoisonnement des liens de réinitialisation)")
+    for libelle, entete in (("X-Forwarded-Host: evil.example", "X-Forwarded-Host: evil.example"),
+                            ("X-Forwarded-Prefix: /evil", "X-Forwarded-Prefix: /evil"),
+                            ("Host: evil.example", "Host: evil.example")):
+        sortie = curl_recette("-o", "/dev/null", "-w", "%{http_code} %{redirect_url}", "-H", entete,
+                              f"https://{r.HOTE}:{r.PORT_TLS}/dashboard")
+        code, _, lieu = sortie.partition(" ")
+        sain = int(code or 0) >= 400 or lieu.startswith(f"https://{r.HOTE}:{r.PORT_TLS}/login")
+        lines.append(f"  {libelle:<32} → HTTP {code}  {lieu or '(pas de redirection)'}  {'✓' if sain else '✗'}")
     section(lines, "$ curl -sI http://medlink.localhost:8081/dossier?source=preuve")
     lines += ["  " + l for l in curl_recette("-I", f"http://{r.HOTE}:{r.PORT_HTTP}/dossier?source=preuve").splitlines()
               if re.match(r"(HTTP/|location)", l, re.I)]
     section(lines, "Lecture")
     lines += ["TLS 1.0 et 1.1 sont refusés ; TLS 1.3 est négocié par défaut, TLS 1.2 reste accepté avec les suites du profil",
               "Mozilla « intermediate ». HSTS est posé une seule fois, par Nginx, avec includeSubDomains ; le port HTTP ne sert",
-              "qu'à rediriger (301) vers HTTPS en gardant le chemin et les paramètres (SEC-03, A02)."]
+              "qu'à rediriger (301) vers HTTPS en gardant le chemin et les paramètres (SEC-03, A02). Le WAF fixe lui-même l'hôte",
+              "transmis et efface X-Forwarded-Host et X-Forwarded-Prefix ; l'application n'accepte que l'hôte d'APP_URL : un",
+              "client ne peut pas faire pointer un lien de réinitialisation vers un autre site."]
     save("34-facade-tls", "A02 · SEC-03", "Façade HTTPS : TLS 1.2 et 1.3 seulement, HSTS, redirection", lines)
 
 
@@ -1871,10 +1885,10 @@ def proof_services_not_exposed() -> None:
         lines.append(f"  depuis « {reseau} » vers {cible:<11} {'joignable  ' if code == 0 else 'injoignable'}"
                      f"  {'✓' if (code == 0) == attendu else '✗'}")
     section(lines, "Lecture")
-    lines += ["Seuls le WAF (8443 et 8081) et la console Mailpit, sur 127.0.0.1 seulement, sont publiés. PostgreSQL, MinIO, la",
-              "file et le planificateur n'ont aucun port et vivent sur le réseau « interne » (internal: true, sans accès à",
-              "l'extérieur) : depuis le réseau du WAF, la base est introuvable. Seule l'application est sur les deux réseaux",
-              "(SEC-07, A05)."]
+    lines += ["Seuls le WAF (8443 et 8081) et la console Mailpit sont publiés, sur 127.0.0.1 : jamais sur le réseau de la salle.",
+              "PostgreSQL, MinIO, la file et le planificateur n'ont aucun port et vivent sur le réseau « interne » (internal:",
+              "true, sans accès à l'extérieur) : depuis le réseau du WAF, la base est introuvable. Seule l'application est sur",
+              "les deux réseaux (SEC-07, A05)."]
     save("35-services-non-exposes", "A05 · SEC-07", "Base et stockage invisibles depuis la façade", lines)
 
 
