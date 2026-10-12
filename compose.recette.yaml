@@ -57,7 +57,7 @@ services:
         entrypoint: ['sh', '/medlink/demarrage.sh']
         command: ['nginx', '-g', 'daemon off;']
         environment:
-            MODSEC_RULE_ENGINE: "On"
+            MODSEC_RULE_ENGINE: 'On'
             # 15 routes de l'application utilisent PUT, PATCH ou DELETE (refusés par défaut par le CRS, règle 911100).
             ALLOWED_METHODS: 'GET HEAD POST OPTIONS PUT PATCH DELETE'
             BLOCKING_PARANOIA: '1'
@@ -86,7 +86,17 @@ services:
 
     app:
         <<: *application
-        secrets: [app_key, files_key, db_password, s3_secret, backup_recipient, cert_app, cle_app, autorite]
+        secrets:
+            [
+                app_key,
+                files_key,
+                db_password,
+                s3_secret,
+                backup_recipient,
+                cert_app,
+                cle_app,
+                autorite,
+            ]
         networks: [front, interne]
         depends_on:
             pgsql:
@@ -104,7 +114,14 @@ services:
             <<: *environnement
             # Pas de Nginx ici : aucun certificat à charger.
             SSL_MODE: 'off'
-        command: ['php', '/var/www/html/artisan', 'queue:work', '--tries=3', '--backoff=10']
+        command:
+            [
+                'php',
+                '/var/www/html/artisan',
+                'queue:work',
+                '--tries=3',
+                '--backoff=10',
+            ]
         stop_signal: SIGTERM
         healthcheck:
             test: ['CMD', 'healthcheck-queue']
@@ -182,7 +199,12 @@ services:
     minio-init:
         image: 'pgsty/mc:latest'
         profiles: [init]
-        entrypoint: ['sh', '-c', 'BACKUP_S3_SECRET="$$(cat /run/secrets/s3_secret)"; export BACKUP_S3_SECRET; exec sh /init.sh']
+        entrypoint:
+            [
+                'sh',
+                '-c',
+                'BACKUP_S3_SECRET="$$(cat /run/secrets/s3_secret)"; export BACKUP_S3_SECRET; exec sh /init.sh',
+            ]
         environment:
             BACKUP_S3_BUCKET: medlink-sauvegardes
             BACKUP_S3_KEY: medlink-app
