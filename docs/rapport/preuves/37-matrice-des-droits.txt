@@ -1,0 +1,21 @@
+123 routes dans l'application ; chaque route réservée (rôle ou compte connecté) est appelée par un
+visiteur anonyme et par les quatre rôles, à travers le WAF de la recette. Identifiant de route remplacé par 1.
+
+### Espace (routes)               anonyme              patient            praticien        administratif                  dsi
+
+  patient        8 connexion demandée              4 accès        8 refus (403)        8 refus (403)        8 refus (403)
+  praticien     21 connexion demandée       21 refus (403)              4 accès       21 refus (403)       21 refus (403)
+  administratif 35 connexion demandée       35 refus (403)       35 refus (403)             12 accès       35 refus (403)
+  dsi           15 connexion demandée       15 refus (403)       15 refus (403)       15 refus (403)              7 accès
+  connecté      29 connexion demandée             15 accès             15 accès             15 accès             15 accès
+
+### Bilan
+
+  432 scénarios joués, 432 conformes : 100.0 %  ✓
+  Non joués ici : 89 écritures du rôle autorisé (elles modifieraient les données) et 19 accès du rôle autorisé à un objet précis,
+  couverts par les tests automatisés (tests/Feature/Access et les dossiers de chaque espace) et les preuves 13, 16, 19 et 23.
+
+### Lecture
+
+Un visiteur anonyme est renvoyé vers la connexion ; un rôle hors de son espace est refusé (403, ou 404 quand
+l'identifiant n'existe pas), écritures comprises ; chaque rôle ouvre les pages de son espace (RBAC, A01).

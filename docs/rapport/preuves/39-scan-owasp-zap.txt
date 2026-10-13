@@ -1,0 +1,26 @@
+OWASP ZAP (image zaproxy/zap-stable), session d'un patient connecté : exploration (spider classique et AJAX),
+scan passif puis scan actif. Rapports complets : docs/rapport/zap/zap-waf.html et zap-application.html.
+
+### À travers le WAF (configuration réelle)
+
+  Version de ZAP : 2.17.0 ; rapport du Mon, 12 Oct 2026 23:57:35
+  Élevé         0  
+  Moyen         2  CSP: style-src unsafe-inline (5), Cross-Domain Misconfiguration (5)
+  Faible        2  Big Redirect Detected (Potential Sensitive Information Leak) (6), Cookie No HttpOnly Flag (5)
+  Information   4  Modern Web Application (5), Re-examine Cache-control Directives (5), Session Management Response Identified (17), User Agent Fuzzer (3)
+  Critère « aucune vulnérabilité critique ou élevée » : ✓
+
+### Directement sur l'application, sans le WAF
+
+  Version de ZAP : 2.17.0 ; rapport du Tue, 13 Oct 2026 00:16:56
+  Élevé         0  
+  Moyen         2  CSP: style-src unsafe-inline (5), Cross-Domain Misconfiguration (5)
+  Faible        5  Big Redirect Detected (Potential Sensitive Information Leak) (6), Cookie No HttpOnly Flag (5), Strict-Transport-Security Header Not Set (5), Strict-Transport-Security Multiple Header Entries (Non-compliant with Spec) (5), X-Content-Type-Options Header Missing (5)
+  Information   4  Modern Web Application (5), Re-examine Cache-control Directives (5), Session Management Response Identified (20), User Agent Fuzzer (3)
+  Critère « aucune vulnérabilité critique ou élevée » : ✓
+
+### Lecture
+
+ZAP ne connaît pas de niveau « critique » : son niveau le plus haut est « élevé ». Le scan direct, sans le WAF,
+montre que l'absence d'alerte élevée ne tient pas au seul pare-feu. Les alertes moyennes et faibles restantes sont
+commentées au §10.5 du rapport (A05, SEC-08).

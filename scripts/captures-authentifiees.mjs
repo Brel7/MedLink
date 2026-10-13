@@ -182,6 +182,11 @@ async function session(name, port, scenario, scheme = 'light') {
             });
         },
         /** Attend qu'un élément soit affiché (premier lancement de Chrome lent sur une machine chargée). */
+        /** Cache HTTP du navigateur : désactivé pour mesurer un premier chargement. */
+        async cache(actif) {
+            await send('Network.enable');
+            await send('Network.setCacheDisabled', { cacheDisabled: !actif });
+        },
         async waitFor(selector, delai = 30000) {
             for (let t = 0; t < delai; t += 500) {
                 if (
@@ -199,6 +204,10 @@ async function session(name, port, scenario, scheme = 'light') {
             await page.fill('#email', email);
             await page.fill('#password', PASSWORD);
             await page.submit();
+            // Argon2id rend la vérification volontairement coûteuse : on attend de quitter /login (30 s au plus)
+            // au lieu de naviguer pendant la requête, ce qui l'annulerait.
+            for (let i = 0; i < 60 && (await page.url()) === '/login'; i++)
+                await sleep(500);
             if (withTotp) {
                 // Un code TOTP ne sert qu'une fois (anti-rejeu) : on attend une fenêtre de 30 s neuve.
                 await sleep(30000 - (Date.now() % 30000) + 1000);
@@ -848,4 +857,75 @@ if (SET === 'recette') {
         await p.go('/dsi/etat-systeme');
         await p.shotFull('03-etat-systeme.png');
     });
+}
+
+// Phase 4 : temps de chargement complet des pages principales (critère « moins de 2 s »), mesuré par le navigateur
+// (Navigation Timing : de la requête à la fin de l'événement load), trois fois sans cache puis trois fois avec.
+if (SET === 'performance') {
+    const pages = {
+        anonyme: [null, ['/login', '/']],
+        patient: [
+            'patient@demo.medlink.tn',
+            [
+                '/patient',
+                '/patient/rendez-vous',
+                '/patient/rendez-vous/nouveau',
+                '/patient/documents',
+            ],
+        ],
+        praticien: [
+            'dr.benali@demo.medlink.tn',
+            ['/praticien', '/praticien/agenda', '/praticien/patients'],
+        ],
+        administratif: [
+            'admin.sousse@demo.medlink.tn',
+            [
+                '/administratif',
+                '/administratif/dossiers',
+                '/administratif/supervision',
+            ],
+        ],
+        dsi: [
+            'dsi@demo.medlink.tn',
+            ['/dsi', '/dsi/journal', '/dsi/etat-systeme'],
+        ],
+    };
+    const mesures = [];
+    let port = 9370;
+    // MEDLINK_ROLES=patient,dsi : seulement ces rôles.
+    const roles = process.env.MEDLINK_ROLES?.split(',');
+    for (const [role, [email, chemins]] of Object.entries(pages)) {
+        if (roles && !roles.includes(role)) continue;
+        await session(`performance-${role}`, port++, async (p) => {
+            if (email) await p.login(email, role !== 'patient');
+            if (process.env.MEDLINK_DEBUG)
+                await p.shot(`apres-connexion-${role}.png`);
+            for (const chemin of chemins) {
+                for (const avecCache of [false, true]) {
+                    await p.cache(avecCache);
+                    for (let i = 0; i < 3; i++) {
+                        await p.go(chemin);
+                        // Durée totale, part du serveur (requête → premier octet du document) et ressource la plus lente.
+                        const [ms, serveur, lente] = await p.eval(
+                            `(() => { const n = performance.getEntriesByType('navigation')[0]; const r = performance.getEntriesByType('resource').sort((x, y) => y.duration - x.duration)[0]; return [Math.round(n.loadEventEnd - n.startTime), Math.round(n.responseStart - n.requestStart), r ? [new URL(r.name).pathname, Math.round(r.duration)] : null]; })()`,
+                        );
+                        mesures.push({
+                            role,
+                            chemin,
+                            cache: avecCache,
+                            ms,
+                            serveur,
+                            lente,
+                            arrivee: await p.url(),
+                        });
+                    }
+                }
+            }
+        });
+    }
+    writeFileSync(
+        join(OUT, 'mesures-chargement.json'),
+        JSON.stringify(mesures, null, 1),
+    );
+    console.log(`  ✓ ${mesures.length} mesures`);
 }

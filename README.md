@@ -236,9 +236,12 @@ docker compose stop             # la pile de développement et la recette ne tou
 scripts/recette.sh up           # démarre la pile ; base et données de démonstration au premier démarrage
 scripts/recette.sh status       # état des conteneurs, contrôles TLS et ports
 python3 scripts/controle-recette.py   # 14 contrôles : TLS, redirection, en-têtes, hôte forgé, WAF, ports, image, comptes de démonstration…
-python3 scripts/preuves.py 33 34 35 36   # preuves de la recette pour le rapport
+python3 scripts/scan-zap.py waf       # scan OWASP ZAP authentifié (« application » : sans le WAF), rapports dans docs/rapport/zap
+python3 scripts/preuves.py 33 34 35 36 37 38 39   # preuves de la recette pour le rapport
 scripts/recette.sh down         # arrêt ; « reset » supprime aussi les volumes (confirmation tapée)
 ```
+
+La preuve 38 lit les temps de chargement mesurés par Chrome sous Windows : `MEDLINK_BASE=https://medlink.localhost:8443`, puis `node scripts/captures-authentifiees.mjs docs/rapport/preuves performance`.
 
 Les comptes de démonstration sont les mêmes qu'en développement. Les secrets (clés, mots de passe, certificats) sont des secrets Docker lus dans `~/.medlink/recette` (dossier 700, fichiers 600). Ils ne sont jamais dans l'image ni dans un `.env`, et l'application refuse de démarrer s'il en manque un. Les exceptions au CRS se déclarent dans `docker/waf/exclusions.conf`, une règle et un champ à la fois. La recette n'en a eu besoin d'aucune.
 
@@ -277,3 +280,4 @@ Les mesures de sécurité et leurs preuves sont décrites dans [`docs/rapport/pr
 | `scripts/preuves.py`          | Génération des preuves de sécurité                                                                                            |
 | `scripts/recette.sh`          | Environnement de recette : certificats, secrets, image, démarrage (`compose.recette.yaml`, `docker/production`, `docker/waf`) |
 | `scripts/controle-recette.py` | Contrôles automatiques de la recette (TLS, WAF, ports, image, comptes)                                                        |
+| `scripts/scan-zap.py`         | Scan OWASP ZAP de la recette, avec la session d'un patient                                                                    |

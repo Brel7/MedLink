@@ -1,0 +1,34 @@
+Recette (https://medlink.localhost:8443, derrière le WAF), Chrome sans interface sur le poste de démonstration.
+Temps de chargement complet mesuré par le navigateur (Navigation Timing : de la requête à la fin de l'événement
+load, ressources comprises), trois fois sans cache puis trois fois avec cache, pour chaque page.
+
+### Rôle          Page                                   sans cache (ms)       avec cache (ms)
+
+  anonyme     /login                                 841 (max  1519)       107 (max   135)
+  anonyme     /                                      324 (max   332)       120 (max   146)
+  patient     /patient                               495 (max   633)       176 (max   183)
+  patient     /patient/rendez-vous                   556 (max   764)       144 (max   271)
+  patient     /patient/rendez-vous/nouveau           418 (max   426)       227 (max   252)
+  patient     /patient/documents                     331 (max   347)       181 (max   241)
+  praticien   /praticien                             314 (max   421)       116 (max   156)
+  praticien   /praticien/agenda                      489 (max   524)       196 (max   217)
+  praticien   /praticien/patients                    356 (max   362)       196 (max   222)
+  administratif/administratif                         327 (max   446)       143 (max   146)
+  administratif/administratif/dossiers                317 (max   413)       133 (max   167)
+  administratif/administratif/supervision             381 (max   384)       217 (max   232)
+  dsi         /dsi                                   315 (max   377)       116 (max   198)
+  dsi         /dsi/journal                           369 (max   394)       169 (max   199)
+  dsi         /dsi/etat-systeme                      332 (max   390)       153 (max   176)
+
+### Bilan
+
+  90 chargements ; médiane 271 ms ; 95e centile 633 ms ; maximum 1519 ms
+  Chargements d'au moins 2 s : 0
+  Part du serveur (requête → premier octet de la page) : médiane 106 ms ; maximum 209 ms
+  Critère « pages chargées en moins de 2 secondes » : ✓
+
+### Lecture
+
+Le reste du temps se passe dans le navigateur et le relais réseau de Docker Desktop entre Windows et WSL
+(scripts et styles de /build). Sur ce poste, ce relais varie d'une série à l'autre : seule la part du serveur
+dépend de l'application.
