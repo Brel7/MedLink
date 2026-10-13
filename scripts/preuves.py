@@ -20,6 +20,7 @@ import http.cookiejar
 import json
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import threading
@@ -1930,6 +1931,131 @@ def proof_production_image() -> None:
     save("36-image-production", "A05 · SEC-07", "Image de production sans outil de développement ni secret", lines)
 
 
+def proof_rights_matrix() -> None:
+    """Matrice des droits (phase 4) : chaque route réservée, appelée par chaque acteur, à travers le WAF."""
+    r = recette()
+    routes = json.loads(run(["docker", "exec", f"{r.PROJET}-app-1", "php", "artisan", "route:list", "--json"]))
+    acteurs = {"anonyme": None, "patient": ("patient@demo.medlink.tn", False),
+               "praticien": ("dr.benali@demo.medlink.tn", True), "administratif": ("admin.sousse@demo.medlink.tn", True),
+               "dsi": ("dsi@demo.medlink.tn", True)}
+    sessions = {nom: (r.Navigateur() if compte is None else r.connecter(*compte)[0]) for nom, compte in acteurs.items()}
+    espaces = ["patient", "praticien", "administratif", "dsi", "connecté"]
+    bilan = {(e, a): collections.Counter() for e in espaces for a in acteurs}
+    ecarts, ecritures_autorisees, objets_autorises = [], 0, 0
+    for route in routes:
+        roles = [m.split(":", 1)[1] for m in route["middleware"] if m.startswith("role:")]
+        connecte = any(m in ("auth", "auth:web") for m in route["middleware"])
+        if not roles and not connecte:
+            continue
+        espace = roles[0] if roles else "connecté"
+        methode = route["method"].split("|")[0]
+        chemin = "/" + re.sub(r"\{\w+\??\}", "1", route["uri"]).lstrip("/")
+        parametre = "{" in route["uri"]
+        for acteur, session in sessions.items():
+            autorise = acteur != "anonyme" and (espace == "connecté" or acteur == espace)
+            if autorise and methode != "GET":
+                ecritures_autorisees += 1  # jamais envoyée : elle modifierait les données de démonstration
+                continue
+            if autorise and parametre:
+                objets_autorises += 1      # accès à un objet précis : preuves 13, 16, 19 et 23 (IDOR)
+                continue
+            reponse = (session.formulaire(methode, chemin, {}, suivre=False) if methode != "GET"
+                       else session.requete("GET", chemin, suivre=False))
+            statut, lieu = reponse["status"], reponse["entetes"].get("Location", "")
+            if acteur == "anonyme":
+                conforme, issue = statut == 302 and lieu.endswith("/login"), "connexion demandée"
+            elif autorise:
+                conforme, issue = statut == 200 or (300 <= statut < 400 and not lieu.endswith("/login")), "accès"
+            else:
+                conforme, issue = statut in (403, 404), f"refus ({statut})"
+            bilan[(espace, acteur)][issue if conforme else "NON CONFORME"] += 1
+            if not conforme:
+                ecarts.append(f"  ✗ {acteur:<13} {methode:<6} {chemin:<55} → HTTP {statut} {lieu}")
+    total = sum(sum(c.values()) for c in bilan.values())
+    lines = [f"{len(routes)} routes dans l'application ; chaque route réservée (rôle ou compte connecté) est appelée par un",
+             "visiteur anonyme et par les quatre rôles, à travers le WAF de la recette. Identifiant de route remplacé par 1."]
+    section(lines, f"{'Espace (routes)':<16}" + "".join(f"{a:>21}" for a in acteurs))
+    for espace in espaces:
+        cellules = []
+        for acteur in acteurs:
+            c = bilan[(espace, acteur)]
+            cellules.append(", ".join(f"{n} {issue}" for issue, n in sorted(c.items())) or "—")
+        lines.append(f"  {espace:<14}" + "".join(f"{cellule:>21}" for cellule in cellules))
+    section(lines, "Bilan")
+    lines.append(f"  {total} scénarios joués, {total - len(ecarts)} conformes : "
+                 f"{100 * (total - len(ecarts)) / total:.1f} %  {'✓' if not ecarts else '✗'}")
+    lines += ecarts
+    lines.append(f"  Non joués ici : {ecritures_autorisees} écritures du rôle autorisé (elles modifieraient les données) et "
+                 f"{objets_autorises} accès du rôle autorisé à un objet précis,")
+    lines.append("  couverts par les tests automatisés (tests/Feature/Access et les dossiers de chaque espace) et les preuves 13,"
+                 " 16, 19 et 23.")
+    section(lines, "Lecture")
+    lines += ["Un visiteur anonyme est renvoyé vers la connexion ; un rôle hors de son espace est refusé (403, ou 404 quand",
+              "l'identifiant n'existe pas), écritures comprises ; chaque rôle ouvre les pages de son espace (RBAC, A01)."]
+    save("37-matrice-des-droits", "A01 · SEC-01", "Matrice des droits : chaque rôle dans son espace, et seulement là", lines)
+
+
+def proof_load_times() -> None:
+    """Temps de chargement (phase 4) : mesures de Chrome (captures-authentifiees.mjs, série « performance »)."""
+    mesures = json.loads((OUT / "mesures-chargement.json").read_text())
+    pages: dict[tuple, dict] = {}
+    for m in mesures:
+        pages.setdefault((m["role"], m["chemin"]), {"sans": [], "avec": [], "arrivees": set()})
+        pages[(m["role"], m["chemin"])]["avec" if m["cache"] else "sans"].append(m["ms"])
+        pages[(m["role"], m["chemin"])]["arrivees"].add(m["arrivee"])
+    lines = ["Recette (https://medlink.localhost:8443, derrière le WAF), Chrome sans interface sur le poste de démonstration.",
+             "Temps de chargement complet mesuré par le navigateur (Navigation Timing : de la requête à la fin de l'événement",
+             "load, ressources comprises), trois fois sans cache puis trois fois avec cache, pour chaque page."]
+    section(lines, f"{'Rôle':<14}{'Page':<32}{'sans cache (ms)':>22}{'avec cache (ms)':>22}")
+    for (role, chemin), v in pages.items():
+        detail = lambda l: f"{statistics.median(l):>6.0f} (max {max(l):>5})"
+        arrivee = "" if v["arrivees"] == {chemin} else f"  ✗ arrivé sur {', '.join(sorted(v['arrivees']))}"
+        lines.append(f"  {role:<12}{chemin:<32}{detail(v['sans']):>22}{detail(v['avec']):>22}{arrivee}")
+    tous = sorted(m["ms"] for m in mesures)
+    p95 = tous[max(0, -(-95 * len(tous) // 100) - 1)]
+    au_dela = [m for m in mesures if m["ms"] >= 2000]
+    section(lines, "Bilan")
+    lines.append(f"  {len(tous)} chargements ; médiane {statistics.median(tous):.0f} ms ; 95e centile {p95} ms ; maximum {tous[-1]} ms")
+    lines.append(f"  Chargements d'au moins 2 s : {len(au_dela)}"
+                 + "".join(f"\n    {m['role']} {m['chemin']} ({'avec' if m['cache'] else 'sans'} cache) : {m['ms']} ms"
+                           for m in au_dela))
+    serveur = sorted(m["serveur"] for m in mesures)
+    lines.append(f"  Part du serveur (requête → premier octet de la page) : médiane {statistics.median(serveur):.0f} ms ;"
+                 f" maximum {serveur[-1]} ms")
+    lines.append(f"  Critère « pages chargées en moins de 2 secondes » : {'✓' if not au_dela else '✗'}")
+    section(lines, "Lecture")
+    lines += ["Le reste du temps se passe dans le navigateur et le relais réseau de Docker Desktop entre Windows et WSL",
+              "(scripts et styles de /build). Sur ce poste, ce relais varie d'une série à l'autre : seule la part du serveur",
+              "dépend de l'application."]
+    save("38-temps-de-chargement", "Performance", "Temps de chargement des pages principales", lines)
+
+
+def proof_zap_scans() -> None:
+    """Synthèse des scans OWASP ZAP (scripts/scan-zap.py) : à travers le WAF et directement sur l'application."""
+    lines = ["OWASP ZAP (image zaproxy/zap-stable), session d'un patient connecté : exploration (spider classique et AJAX),",
+             "scan passif puis scan actif. Rapports complets : docs/rapport/zap/zap-waf.html et zap-application.html."]
+    risques = [("3", "Élevé"), ("2", "Moyen"), ("1", "Faible"), ("0", "Information")]
+    for nom, libelle in (("waf", "À travers le WAF (configuration réelle)"),
+                         ("application", "Directement sur l'application, sans le WAF")):
+        rapport = json.loads((ROOT / "docs" / "rapport" / "zap" / f"zap-{nom}.json").read_text())
+        alertes = [a for s in rapport.get("site", []) for a in s.get("alerts", [])]
+        section(lines, libelle)
+        lines.append(f"  Version de ZAP : {rapport.get('@version', '?')} ; rapport du {rapport.get('@generated', '?')}")
+        for code, risque in risques:
+            noms = sorted(f"{a['name']} ({a.get('count', '?')})" for a in alertes if a["riskcode"] == code)
+            lines.append(f"  {risque:<12} {len(noms):>2}  {', '.join(noms)}")
+        eleves = [a for a in alertes if a["riskcode"] == "3"]
+        # Un rapport sans aucune alerte, même informative, signale un scan qui n'a rien exploré : il ne prouve rien.
+        valide = bool(alertes) and not eleves
+        lines.append(f"  Critère « aucune vulnérabilité critique ou élevée » : {'✓' if valide else '✗'}"
+                     + ("" if alertes else " (rapport vide : scan à refaire)"))
+    section(lines, "Lecture")
+    lines += ["ZAP ne connaît pas de niveau « critique » : son niveau le plus haut est « élevé ». Le scan direct, sans le WAF,",
+              "montre que l'absence d'alerte élevée ne tient pas au seul pare-feu. Les alertes moyennes et faibles restantes sont",
+              "commentées au §10.5 du rapport (A05, SEC-08)."]
+    save("39-scan-owasp-zap", "A05 · SEC-08", "Scan OWASP ZAP : aucune alerte élevée", lines)
+
+
 def proof_quality() -> None:
     lines = ["$ composer test   (Pint + PHPStan niveau 7 + Pest)", ""]
     out = run(["docker", "compose", "exec", "-T", "app", "composer", "test"])
@@ -1949,7 +2075,8 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     # Preuves 33 à 36 : pile de recette (scripts/recette.sh up), sans la pile de développement ni ses données.
     recette_seule = {"33": proof_waf_injection, "34": proof_facade_tls, "35": proof_services_not_exposed,
-                     "36": proof_production_image}
+                     "36": proof_production_image, "37": proof_rights_matrix,
+                     "38": proof_load_times, "39": proof_zap_scans}
     if sys.argv[1:] and set(sys.argv[1:]) <= set(recette_seule):
         print("Génération des preuves de la recette :")
         for numero in sys.argv[1:]:
