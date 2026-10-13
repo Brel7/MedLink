@@ -2045,7 +2045,10 @@ def proof_zap_scans() -> None:
             noms = sorted(f"{a['name']} ({a.get('count', '?')})" for a in alertes if a["riskcode"] == code)
             lines.append(f"  {risque:<12} {len(noms):>2}  {', '.join(noms)}")
         eleves = [a for a in alertes if a["riskcode"] == "3"]
-        lines.append(f"  Critère « aucune vulnérabilité critique ou élevée » : {'✓' if not eleves else '✗'}")
+        # Un rapport sans aucune alerte, même informative, signale un scan qui n'a rien exploré : il ne prouve rien.
+        valide = bool(alertes) and not eleves
+        lines.append(f"  Critère « aucune vulnérabilité critique ou élevée » : {'✓' if valide else '✗'}"
+                     + ("" if alertes else " (rapport vide : scan à refaire)"))
     section(lines, "Lecture")
     lines += ["ZAP ne connaît pas de niveau « critique » : son niveau le plus haut est « élevé ». Le scan direct, sans le WAF,",
               "montre que l'absence d'alerte élevée ne tient pas au seul pare-feu. Les alertes moyennes et faibles restantes sont",

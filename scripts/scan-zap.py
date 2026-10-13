@@ -82,13 +82,17 @@ def scanner(nom: str) -> None:
     fichier = SORTIE / f".plan-{nom}.yaml"
     fichier.write_text(json.dumps(plan(nom, session_patient()), ensure_ascii=False, indent=1))  # JSON ⊂ YAML
     print(f"Scan « {nom} » : {CIBLE} → {ip}", flush=True)
+    for ancien in (SORTIE / f"zap-{nom}.json", SORTIE / f"zap-{nom}.html"):
+        ancien.unlink(missing_ok=True)  # un scan raté ne doit pas laisser lire le rapport précédent
     try:
-        subprocess.run(["docker", "run", "--rm", "--network", f"{recette.PROJET}_front",
+        execution = subprocess.run(["docker", "run", "--rm", "--network", f"{recette.PROJET}_front",
                         "--add-host", f"{recette.HOTE}:{ip}", "-v", f"{SORTIE}:/zap/wrk:rw", IMAGE_ZAP,
                         "zap.sh", "-cmd", "-autorun", f"/zap/wrk/{fichier.name}"], stdin=subprocess.DEVNULL,
                        check=False)
     finally:
         fichier.unlink(missing_ok=True)  # contient le cookie de session
+    if execution.returncode != 0 or not (SORTIE / f"zap-{nom}.json").exists():
+        sys.exit(f"scan « {nom} » en échec (code {execution.returncode}) : aucun rapport")
     resumer(nom)
 
 
