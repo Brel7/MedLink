@@ -74,6 +74,12 @@ class AppServiceProvider extends ServiceProvider
     {
         Date::use(CarbonImmutable::class);
 
+        // Derrière un proxy qui termine le TLS (tunnel de démo, futur hébergement) : générer des liens https.
+        // Inerte tant que FORCE_HTTPS n'est pas défini, donc sans effet en développement ni en recette.
+        if (env('FORCE_HTTPS')) {
+            \Illuminate\Support\Facades\URL::forceScheme('https');
+        }
+
         DB::prohibitDestructiveCommands(
             app()->isProduction(),
         );
