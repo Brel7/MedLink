@@ -1,6 +1,11 @@
 pipeline {
     agent any
 
+    triggers {
+        // Vérifie GitHub toutes les 5 minutes et lance un build s'il y a de nouveaux commits.
+        pollSCM('H/5 * * * *')
+    }
+
     environment {
         // Nom de projet Docker propre à Jenkins : ne touche jamais aux conteneurs de développement.
         COMPOSE_PROJECT_NAME = 'jenkins-medlink'
@@ -28,7 +33,7 @@ pipeline {
         stage('Tests') {
             steps {
                 sh 'mkdir -p build'
-                sh 'docker compose run --rm --no-deps app php artisan test --log-junit build/junit.xml'
+                sh 'docker compose run --rm --no-deps app php artisan test --colors=never --log-junit build/junit.xml'
             }
         }
     }
