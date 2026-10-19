@@ -1,6 +1,11 @@
 pipeline {
     agent any
 
+    options {
+        // Un seul build à la fois : ils partagent les mêmes conteneurs Docker et la même base.
+        disableConcurrentBuilds()
+    }
+
     triggers {
         // Vérifie GitHub toutes les 5 minutes et lance un build s'il y a de nouveaux commits.
         pollSCM('H/5 * * * *')
