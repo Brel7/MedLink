@@ -77,7 +77,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Derrière un proxy qui termine le TLS (tunnel de démo, futur hébergement) : générer des liens https.
         // Inerte tant que FORCE_HTTPS n'est pas défini, donc sans effet en développement ni en recette.
-        if (env('FORCE_HTTPS')) {
+        if (config('trustedproxy.force_https')) {
             URL::forceScheme('https');
         }
 
