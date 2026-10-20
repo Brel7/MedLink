@@ -35,6 +35,14 @@ pipeline {
                 sh 'docker compose run --rm --no-deps app php artisan key:generate'
             }
         }
+        stage('Qualité du code') {
+            steps {
+                // Pint : le code respecte le style du projet (ne modifie rien, signale seulement).
+                sh 'docker compose run --rm --no-deps app vendor/bin/pint --test'
+                // PHPStan : analyse statique, trouve des erreurs sans exécuter le code.
+                sh 'docker compose run --rm --no-deps app vendor/bin/phpstan analyse --no-progress --memory-limit=1G'
+            }
+        }
         stage('Tests') {
             steps {
                 sh 'mkdir -p build'
