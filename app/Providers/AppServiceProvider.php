@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -77,7 +78,7 @@ class AppServiceProvider extends ServiceProvider
         // Derrière un proxy qui termine le TLS (tunnel de démo, futur hébergement) : générer des liens https.
         // Inerte tant que FORCE_HTTPS n'est pas défini, donc sans effet en développement ni en recette.
         if (env('FORCE_HTTPS')) {
-            \Illuminate\Support\Facades\URL::forceScheme('https');
+            URL::forceScheme('https');
         }
 
         DB::prohibitDestructiveCommands(
