@@ -13,6 +13,28 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
+    # Les tests tournent sur PostgreSQL : triggers, colonnes jsonb et index d'expression du journal d'audit
+    # n'existent pas en SQLite. Mêmes identifiants que .env.example, que « composer setup » recopie en .env.
+    services:
+      pgsql:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: laravel
+          POSTGRES_USER: sail
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -q -U sail -d laravel"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    # .env.example pointe sur l'hôte « pgsql » du Docker local ; ici le service répond sur localhost. Une
+    # variable réelle de l'environnement gagne sur .env, que Laravel charge sans écraser ce qui existe déjà.
+    env:
+      DB_HOST: 127.0.0.1
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,6 +52,11 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '22'
+
+      # phpunit.xml fait tourner les tests sur la base « testing », absente de l'image : même script
+      # d'initialisation que le service pgsql local, idempotent.
+      - name: Create testing database
+        run: PGPASSWORD=password psql -h 127.0.0.1 -U sail -d laravel -f docker/pgsql/create-testing-database.sql
 
       - name: Setup Application
         run: composer setup
