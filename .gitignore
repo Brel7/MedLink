@@ -46,4 +46,5 @@ yarn-error.log
 # Profils Chrome temporaires des scripts de captures
 .profile-*/
 __pycache__/
-/docs/rapport/zap/.plan-*
+/docs/rapport/zap/
+/docs/rapport/preuves/mesures-chargement.json
