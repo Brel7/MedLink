@@ -12,11 +12,13 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireTotpReauth;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\ThrottleSensitiveFlows;
+use App\Http\Middleware\TrustProxies;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Http\Middleware\TrustProxies as FrameworkTrustProxies;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Spatie\Permission\Middleware\PermissionMiddleware;
@@ -37,6 +39,10 @@ return Application::configure(basePath: dirname(__DIR__))
             at: fn () => ['^'.preg_quote((string) parse_url((string) config('app.url'), PHP_URL_HOST)).'$'],
             subdomains: false,
         );
+
+        // Proxys inverses qui terminent le TLS (tunnel de démonstration, WAF en recette) : la liste est lue
+        // à chaque requête dans trustedproxy.proxies, que le middleware du framework ignore.
+        $middleware->replace(FrameworkTrustProxies::class, TrustProxies::class);
 
         $middleware->append(SecurityHeaders::class);
 

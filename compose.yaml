@@ -50,6 +50,11 @@ services:
                 condition: service_healthy
     node:
         image: 'medlink/app:dev'
+        # Hors du démarrage par défaut : « docker compose up -d » ne lance pas le serveur Vite, dont le port
+        # 5173 n'est joignable que depuis ce poste. Un tunnel de démonstration ne relaie que l'application,
+        # et public/hot ferait pointer les pages vers un serveur inaccessible aux autres appareils.
+        # Le rechargement à chaud reste accessible en nommant le service : « docker compose up -d node ».
+        profiles: ['dev']
         user: '${UID:-1000}:${GID:-1000}'
         working_dir: /var/www/html
         # Supprime public/hot à l'arrêt : sinon l'application pointerait vers un serveur Vite éteint.
