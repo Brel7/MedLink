@@ -1,0 +1,26 @@
+{
+    "name": "MedLink",
+    "short_name": "MedLink",
+    "description": "Portail de santé MedLink : rendez-vous, dossier médical et documents.",
+    "lang": "fr",
+    "start_url": "/",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "portrait",
+    "background_color": "#f6f8fb",
+    "theme_color": "#1e4a7a",
+    "icons": [
+        {
+            "src": "/icone-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any maskable"
+        },
+        {
+            "src": "/icone-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any maskable"
+        }
+    ]
+}
