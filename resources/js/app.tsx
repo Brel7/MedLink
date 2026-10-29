@@ -46,6 +46,11 @@ initializeTheme();
 // Installation sur téléphone : absent de « npm run dev » pour ne pas gêner le rechargement à chaud.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-        void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+        void navigator.serviceWorker
+            .register('/sw.js')
+            .catch((erreur: unknown) => {
+                // Sans cette trace, un refus du navigateur rendrait l'application non installable en silence.
+                console.error('Service worker non enregistré :', erreur);
+            });
     });
 }
