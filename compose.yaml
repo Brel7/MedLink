@@ -1,7 +1,9 @@
 # Environnement de développement MedLink (léger : image PHP prête à l'emploi + Node, sans Sail).
 # Usage : docker compose up -d   puis   docker compose exec app php artisan ...
 services:
-    app:
+    # Deux serveurs applicatifs identiques derrière le répartiteur : l'un peut tomber sans interrompre
+    # le service. Ils ne publient plus de port, c'est le répartiteur qui tient le point d'entrée.
+    app: &serveur_web
         build: ./docker/app
         image: 'medlink/app:dev'
         user: '${UID:-1000}:${GID:-1000}'
@@ -9,8 +11,6 @@ services:
         command: ['php', 'artisan', 'serve', '--host=0.0.0.0', '--port=8000']
         environment:
             HOME: /tmp
-        ports:
-            - '127.0.0.1:${APP_PORT:-8000}:8000'
         volumes:
             - '.:/var/www/html'
         depends_on:
@@ -19,6 +19,24 @@ services:
             mailpit:
                 condition: service_started
             clamav:
+                condition: service_started
+
+    app2:
+        <<: *serveur_web
+
+    # Point d'entrée unique, sur le port qu'utilisaient les serveurs : ni le tunnel de démonstration ni
+    # les habitudes de travail ne changent. Il répartit en alternance et rejoue sur l'autre serveur une
+    # requête perdue, de sorte qu'une panne ne se voie pas depuis le navigateur.
+    repartiteur:
+        image: 'nginx:1.27-alpine'
+        ports:
+            - '127.0.0.1:${APP_PORT:-8000}:8080'
+        volumes:
+            - './docker/repartiteur/default.conf:/etc/nginx/conf.d/default.conf:ro'
+        depends_on:
+            app:
+                condition: service_started
+            app2:
                 condition: service_started
     queue:
         image: 'medlink/app:dev'
