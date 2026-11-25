@@ -32,6 +32,20 @@ add_header X-Frame-Options "DENY" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
+# Répartition de charge sur les deux serveurs applicatifs (SEC-12). Un serveur écarté après un seul échec revient
+# au bout de 5 s, le temps qu'il redémarre. Contrairement à la forme « proxy_pass https://$variable », les noms sont
+# résolus au démarrage du WAF : après « docker compose up -d --force-recreate app », qui change l'adresse du
+# conteneur, il faut « docker compose restart waf ». Un arrêt puis un redémarrage, eux, conservent l'adresse.
+upstream applications {
+    server app:8443  max_fails=1 fail_timeout=5s;
+    server app2:8443 max_fails=1 fail_timeout=5s;
+}
+
+# Journal de répartition : l'adresse du serveur qui a répondu, et celle qui a échoué le cas échéant. Sert de preuve
+# du basculement, sans exposer ces adresses au navigateur.
+log_format repartition '$remote_addr "$request" $status '
+                       'servi_par=$upstream_addr essais=$upstream_status duree=$upstream_response_time';
+
 # HTTP : redirection permanente vers HTTPS, chemin et paramètres conservés, vers l'hôte de la recette seulement.
 server {
     listen 8080 default_server;
@@ -65,11 +79,16 @@ server {
     http2 on;
     server_name medlink.localhost;
 
+    access_log /dev/stdout repartition;
+
     location / {
-        # Nom résolu à chaque requête (DNS de Docker, « resolver » de nginx.conf, 5 s) : une application recréée avec
-        # une autre adresse reste joignable sans redémarrer le WAF.
-        set $application app;
-        proxy_pass https://$application:8443;
+        proxy_pass https://applications;
+        # Un serveur qui tombe ne renvoie rien au navigateur : nginx rejoue la requête sur l'autre. Les écritures
+        # (POST, PATCH) ne sont volontairement pas rejouées, le défaut de nginx : réserver deux fois le même créneau
+        # parce qu'une requête a été jouée deux fois serait pire qu'une erreur affichée.
+        proxy_next_upstream error timeout http_502 http_503 http_504;
+        proxy_next_upstream_tries 2;
+        proxy_connect_timeout 2s;
         proxy_ssl_verify on;
         proxy_ssl_verify_depth 2;
         proxy_ssl_trusted_certificate /run/medlink-tls/autorite;

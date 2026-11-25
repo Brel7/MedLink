@@ -85,7 +85,11 @@ services:
                 condition: service_healthy
         restart: unless-stopped
 
-    app:
+    # Deux serveurs identiques derrière le WAF (SEC-12) : l'un peut tomber sans interrompre le service. Ils ne
+    # partagent aucun état, sessions, cache et file vivant en base et les documents dans MinIO, donc une requête
+    # peut passer de l'un à l'autre sans que l'utilisateur soit déconnecté. Le planificateur, lui, reste unique :
+    # deux exemplaires enverraient chaque rappel de rendez-vous en double.
+    app: &serveur_web
         <<: *application
         secrets:
             [
@@ -108,6 +112,9 @@ services:
                 condition: service_started
             mailpit:
                 condition: service_started
+
+    app2:
+        <<: *serveur_web
 
     queue:
         <<: *application
