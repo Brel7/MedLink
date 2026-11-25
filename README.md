@@ -31,7 +31,7 @@ docker compose build app                                  # image PHP 8.4 + Node
 docker compose run --rm --no-deps app composer install
 docker compose run --rm --no-deps app npm install
 docker compose run --rm --no-deps app php artisan key:generate
-docker compose up -d                                      # app, queue, scheduler, pgsql, mailpit, clamav, minio
+docker compose up -d                                      # repartiteur, app, app2, queue, scheduler, pgsql, mailpit, clamav, minio
 docker compose exec app php artisan migrate --seed
 docker compose exec app npm run build
 ```
@@ -42,6 +42,16 @@ docker compose exec app npm run build
 | Emails capturés (Mailpit)   | http://localhost:8025                                                                             |
 | PostgreSQL (depuis l'hôte)  | `localhost:54320` (utilisateur `sail`, mot de passe `password`)                                   |
 | Console MinIO (sauvegardes) | http://localhost:9001 (compte des fichiers `~/.medlink/minio-root-user` et `minio-root-password`) |
+
+Deux serveurs applicatifs, `app` et `app2`, tournent derrière le service `repartiteur`, un nginx qui tient le port 8088 et distribue les requêtes entre eux. Aucun des deux ne garde d'état en mémoire, sessions, cache et file d'attente vivant dans PostgreSQL : ils sont interchangeables, et la panne de l'un n'interrompt pas le service. Pour le vérifier, naviguez dans l'application pendant que vous coupez un serveur, puis remettez-le :
+
+```bash
+docker compose kill -s SIGKILL app2          # panne brutale ; la navigation continue
+docker compose logs repartiteur --tail 20 | grep servi_par   # qui a répondu
+docker compose start app2                    # retour dans la rotation
+```
+
+Le répartiteur rejoue sur le serveur restant toute requête perdue, sauf les écritures (`POST`, `PATCH`), qu'il ne rejoue jamais : réserver deux fois le même créneau serait pire qu'une erreur affichée. Les services `queue` et `scheduler` restent en un seul exemplaire, deux planificateurs enverraient chaque rappel en double.
 
 Le service `scheduler` exécute les tâches planifiées : la commande `rendez-vous:rappels` envoie toutes les 15 minutes les rappels des rendez-vous qui commencent dans les 24 h.
 
